@@ -1,0 +1,16 @@
+LOGIN = ":material/login:"
+SIGNUP = ":material/person_add:"
+HOME = ":material/home:"
+LOGOUT = ":material/logout:"
+
+PROFILE = ":material/person:"
+EXPLORE = ":material/search:"
+CONNECTIONS = ":material/group:"
+RECOMMENDATIONS = ":material/auto_awesome:"
+NETWORK = ":material/hub:"
+
+FOLLOW = ":material/person_add:"
+UNFOLLOW = ":material/person_remove:"
+EDIT = ":material/edit:"
+LOCATION = ":material/location_on:"
+EMAIL = ":material/email:"

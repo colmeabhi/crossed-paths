@@ -8,6 +8,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "bcrypt>=4.1",
     "faker>=40.63.0",
+    "streamlit>=1.65.0",
 ]
 
 [dependency-groups]
