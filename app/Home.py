@@ -13,6 +13,13 @@ pages = get_pages()
 if st.session_state.get("username"):
     page = st.navigation([
         pages["home"],
+        pages["search"],
+        pages["popular"],
+        pages["all_users"],
+        pages["connections"],
+        pages["suggestions"],
+        pages["encounters"],
+        pages["mutuals"],
         pages["separation"],
         pages["network"],
         pages["logout"]
