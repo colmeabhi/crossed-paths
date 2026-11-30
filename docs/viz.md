@@ -56,6 +56,17 @@ st.html(viz.network_legend_html())
 
 Use `st.iframe`, not `st.components.v1.html`: Streamlit 1.67 prints a deprecation warning for the old call. `st.iframe` exists in every Streamlit version this project allows (1.65 and up).
 
+## Network page
+
+`app/pages/network.py` shows one person's neighborhood from `db.get_network`:
+
+- **Whose network:** the logged-in user by default; type to pick anyone else (handy for report screenshots).
+- **Season** (1 to 8, default 8): hides shared scenes and story follows that started later. Follows made in the app or by the synthetic data show at every season.
+- **People shown** (10 to 50, default 30): strongest connections first.
+- **Show:** Follows and Mentions are on at first. Shared scenes is off because for popular characters it turns the graph into a hairball. Turn it on to see who shared scenes.
+
+Below the graph: a legend and a count of people and links. When nothing is left to draw, the page says so instead of showing a lone dot.
+
 ## Colors
 
 | What | Rule |

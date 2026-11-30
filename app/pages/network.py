@@ -1,0 +1,56 @@
+"""Network graph: a user's neighborhood (follows, mentions, shared scenes) as of a season."""
+
+import streamlit as st
+
+import db
+import user_picker
+import viz
+
+TYPE_BY_LABEL = {label: edge_type for edge_type, label in viz.EDGE_LABELS.items()}
+DEFAULT_TYPES = ["Follows", "Mentions"]       # shared scenes start off: they outnumber the rest and hide it
+
+
+def plural(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def counts_line(shown):
+    by_type = {t: sum(e["type"] == t for e in shown["edges"]) for t in viz.EDGE_LABELS}
+    n = len(shown["nodes"])
+    parts = [f"{n} {'person' if n == 1 else 'people'}"]
+    for edge_type, word in (("FOLLOWS", "follow"), ("MENTIONED", "mention"), ("CO_PRESENT", "shared-scene link")):
+        if by_type[edge_type]:
+            parts.append(plural(by_type[edge_type], word))
+    return " · ".join(parts)
+
+
+st.title("Network graph")
+st.caption("Who someone follows, mentions and shares scenes with. Arrows point from the person "
+           "doing the following or mentioning. Drag to move people, scroll to zoom, hover for details.")
+
+me = st.session_state.get("username")
+users = user_picker.options(me)
+who = user_picker.pick("Whose network", "net_who", users, me=me)
+
+col1, col2 = st.columns(2)
+with col1:
+    season = st.slider("Season", 1, 8, 8, key="net_season",
+                       help="Hides shared scenes and story follows that started later.")
+with col2:
+    limit = st.slider("People shown", 10, 50, 30, key="net_limit", help="Strongest connections first.")
+chosen = st.pills("Show", list(TYPE_BY_LABEL), selection_mode="multi", default=DEFAULT_TYPES, key="net_types")
+
+if who:
+    data = db.get_network(who, season=season, limit=limit)
+    if not data["nodes"]:
+        st.error(f"User not found: @{who}")
+    else:
+        shown = viz.filter_network(data, {TYPE_BY_LABEL[c] for c in chosen or []})
+        if not shown["edges"]:
+            name = users[who]["name"] if who in users else who
+            st.info(f"No links to show for {name} in season {season} with these link types. "
+                    "Try a later season or turn on more link types.")
+        else:
+            st.iframe(viz.network_html(shown, height="600px"), height=620)
+            st.html(viz.network_legend_html())
+            st.caption(counts_line(shown))

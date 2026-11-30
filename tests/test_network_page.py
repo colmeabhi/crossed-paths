@@ -1,0 +1,137 @@
+"""Network graph page (app/pages/network.py) driven with AppTest and a fake db. No Neo4j needed."""
+
+import os
+
+import pytest
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+
+import db
+
+PAGE = os.path.join(os.path.dirname(__file__), "..", "app", "pages", "network.py")
+
+PEOPLE = {
+    "jon_snow": ("Jon Snow", "Stark"), "samwell_tarly": ("Samwell Tarly", "Tarly"),
+    "tormund": ("Tormund", ""), "arya_stark": ("Arya Stark", "Stark"),
+    "hodor": ("Hodor", ""), "tyene_sand": ("Tyene Sand", "Martell"),
+}
+
+
+def summary(u):
+    return {"username": u, "name": PEOPLE[u][0], "house": PEOPLE[u][1]}
+
+
+def graph(me, edges):
+    ids = {me} | {e[0] for e in edges} | {e[1] for e in edges}
+    return {"nodes": [{"id": u, "name": PEOPLE[u][0], "house": PEOPLE[u][1], "isMe": u == me} for u in sorted(ids)],
+            "edges": [{"source": a, "target": b, "type": t, "count": c} for a, b, t, c in edges]}
+
+
+JON_EDGES = [  # a small slice of jon_snow's real neighborhood shape
+    ("jon_snow", "samwell_tarly", "FOLLOWS", 1),
+    ("arya_stark", "jon_snow", "FOLLOWS", 1),
+    ("jon_snow", "arya_stark", "MENTIONED", 4),
+    ("jon_snow", "tormund", "CO_PRESENT", 42),
+    ("samwell_tarly", "tormund", "CO_PRESENT", 20),
+]
+
+
+@pytest.fixture
+def fake_db(monkeypatch):
+    calls = []
+
+    def get_network(username, season=8, limit=50, min_count=15):
+        calls.append((username, season, limit))
+        if username == "tyene_sand":
+            return graph("tyene_sand", [])                   # no links in early seasons
+        if username not in PEOPLE:
+            return {"nodes": [], "edges": []}               # unknown user
+        return graph(username, JON_EDGES if username == "jon_snow" else [(username, "jon_snow", "FOLLOWS", 1)])
+
+    monkeypatch.setattr(db, "get_all_users", lambda limit=None, offset=0: [summary(u) for u in sorted(PEOPLE)])
+    monkeypatch.setattr(db, "get_user", lambda u: {**summary(u), "email": "", "bio": ""} if u in PEOPLE else None)
+    monkeypatch.setattr(db, "get_network", get_network)
+    st.cache_data.clear()
+    yield calls
+    st.cache_data.clear()
+
+
+def run(me="jon_snow"):
+    at = AppTest.from_file(PAGE)
+    if me:
+        at.session_state["username"] = me
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
+def srcdoc(at):
+    frames = at.get("iframe")
+    return frames[0].proto.srcdoc if frames else None
+
+
+def test_defaults(fake_db):
+    at = run()
+    assert at.title[0].value == "Network graph"
+    assert at.selectbox(key="net_who").value == "jon_snow"
+    assert fake_db[-1] == ("jon_snow", 8, 30)
+    assert at.get("button_group")[0].value == ["Follows", "Mentions"]
+    html = srcdoc(at)
+    assert html and "Samwell Tarly" in html and "Arya Stark" in html
+    assert '"opacity": 0.35' not in html and "Tormund" not in html   # scenes off, so tormund is dropped
+
+
+def test_season_and_people_sliders_pass_through(fake_db):
+    at = run()
+    at.slider(key="net_season").set_value(3)
+    at.slider(key="net_limit").set_value(10).run()
+    assert fake_db[-1] == ("jon_snow", 3, 10)
+
+
+def test_scenes_toggle_adds_scene_links(fake_db):
+    at = run()
+    at.get("button_group")[0].set_value(["Follows", "Mentions", "Shared scenes"]).run()
+    html = srcdoc(at)
+    assert '"opacity": 0.35' in html and "Tormund" in html
+
+
+def test_pick_another_user(fake_db):
+    at = run()
+    at.selectbox(key="net_who").set_value("hodor").run()
+    assert fake_db[-1][0] == "hodor"
+
+
+def test_no_links_shows_info(fake_db):
+    at = run(me="tyene_sand")
+    assert at.info[0].value.startswith("No links to show for Tyene Sand in season 8")
+    assert srcdoc(at) is None
+
+
+def test_unknown_user_errors(fake_db, monkeypatch):
+    at = run()
+    monkeypatch.setattr(db, "get_network", lambda *a, **k: {"nodes": [], "edges": []})
+    at.run()                                                  # e.g. the account was deleted meanwhile
+    assert at.error[0].value == "User not found: @jon_snow"
+    assert srcdoc(at) is None
+
+
+def test_network_defaults_to_new_signup(fake_db, monkeypatch):
+    monkeypatch.setattr(db, "get_user", lambda u: (
+        {"username": "new_user", "name": "New User", "house": "", "email": "", "bio": ""}
+        if u == "new_user" else {**summary(u), "email": "", "bio": ""}))
+    at = run(me="new_user")
+    assert at.selectbox(key="net_who").value == "new_user"
+
+
+def test_counts_caption(fake_db):
+    at = run()
+    captions = " ".join(c.value for c in at.caption)
+    assert "3 people · 2 follows · 1 mention" in captions      # jon, samwell, arya; scenes hidden
+    at.get("button_group")[0].set_value(["Follows", "Mentions", "Shared scenes"]).run()
+    captions = " ".join(c.value for c in at.caption)
+    assert "4 people · 2 follows · 1 mention · 2 shared-scene links" in captions
+
+
+def test_legend_shown(fake_db):
+    at = run()
+    assert any("Shared scenes" in h.proto.body for h in at.get("html"))
