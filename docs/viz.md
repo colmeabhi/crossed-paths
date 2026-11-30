@@ -74,7 +74,8 @@ uv run python report/make_figures.py
 
 - Output goes to `report/figures/`, as PNG at 2x and SVG for every figure. Pass `--out DIR` to write somewhere else.
 - The three path diagrams need Graphviz (`brew install graphviz` on macOS). Without it, they're skipped with a message and the charts are still built.
-- Output is identical on every run and machine, so rerunning only changes files when the data changed.
+- Rerunning on the same machine gives identical files, so they only change when the data changes. A different machine (another Graphviz version, fonts or Python) can produce small byte differences in the files, mostly the path diagrams, so regenerate the committed figures on one machine.
+- The numbers in the captions below are typed in by hand. Check them again if the data is regenerated.
 - The path diagrams use fixed example chains. If the data changes and a chain is no longer a real shortest path, the script stops and names the broken link instead of drawing a wrong figure.
 
 | File | Suggested caption |
