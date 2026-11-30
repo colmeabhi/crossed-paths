@@ -23,7 +23,9 @@ st.graphviz_chart(viz.path_dot(result["path"]))
 | 13 | `path_dot(path)` | `db.get_path(a, b)["path"]` | DOT string: a left-to-right chain, arrows labeled "follows" | `st.graphviz_chart` |
 | 8 | `mutuals_dot(a, b, users, cap=15)` | `a`, `b`: user summaries or `db.get_user(...)`; `users`: `db.get_mutuals(a, b)` | DOT string: A on the left, B on the right, shared follows in the middle, plus a "+N more" node past `cap` | `st.graphviz_chart` |
 | 12 | `popular_chart_data(rows)` | `db.get_popular(limit)` | DataFrame `[label, username, name, house, followers]`, highest first; `label` is `"Name (@username)"` | `st.bar_chart` |
-| extra | `network_html(data, height="600px")` | `db.get_network(username, season=...)` | standalone pyvis HTML page | `st.components.v1.html` |
+| extra | `filter_network(data, edge_types)` | `db.get_network(...)` | the same shape, keeping only the chosen link types and dropping people left with no link (never you) | pass to `network_html` |
+| extra | `network_html(data, height="600px")` | `db.get_network(...)`, usually through `filter_network` | standalone pyvis HTML page | `st.iframe(html, height=620)` |
+| extra | `network_legend_html()` | nothing | HTML legend for the three link types (`EDGE_LABELS`) | `st.html` |
 | – | `node_color(house="", source=None)` | any user dict | hex color: house color, else source color, else gray | anywhere |
 | – | `dot_escape(text)` | any label | text safe inside a quoted DOT string | your own DOT |
 
@@ -43,13 +45,16 @@ st.graphviz_chart(viz.mutuals_dot(db.get_user(me), db.get_user(other), db.get_mu
 df = viz.popular_chart_data(db.get_popular(10))
 st.bar_chart(df, x="label", y="followers", horizontal=True, sort="-followers")
 
-# Network graph (season slider)
-import streamlit.components.v1 as components
+# Network graph (see app/pages/network.py for the full page)
 data = db.get_network(me, season=st.slider("Season", 1, 8, 8))
-components.html(viz.network_html(data, height="600px"), height=620)
+shown = viz.filter_network(data, {"FOLLOWS", "MENTIONED"})
+st.iframe(viz.network_html(shown, height="600px"), height=620)
+st.html(viz.network_legend_html())
 ```
 
 `network_html` inlines the vis.js library, so the page works offline. That makes the HTML large (about 700 KB), so build it once per rerun.
+
+Use `st.iframe`, not `st.components.v1.html`: Streamlit 1.67 prints a deprecation warning for the old call. `st.iframe` exists in every Streamlit version this project allows (1.65 and up).
 
 ## Colors
 
@@ -57,7 +62,9 @@ components.html(viz.network_html(data, height="600px"), height=620)
 |---|---|
 | People | `HOUSE_COLORS` for the 14 houses in the data. Otherwise a `SOURCE_COLORS` fallback: `dataset` (character, no house), `synthetic` (Faker user), `app` (signed up). Otherwise gray. |
 | You, in the network | `ME_COLOR` (blue), drawn larger |
-| Network edges | `FOLLOWS` purple arrows, `CO_PRESENT` blue lines (thicker means more shared scenes), `MENTIONED` orange dashed arrows |
+| Network edges | `FOLLOWS` purple arrows, `CO_PRESENT` faded blue lines (thicker means more shared scenes, 3px at most), `MENTIONED` orange dashed arrows |
+
+Shared scenes are faded (35% opacity) because there are far more of them than any other link. Jon Snow's season 8 network has 223 shared-scene links against 84 follows, and drawn at full strength they hide everything else.
 | Text on a filled node | black or white, whichever reads better (`text_color`) |
 
 Path and network nodes from `db.py` don't carry `source`, so characters without a house show in gray there.

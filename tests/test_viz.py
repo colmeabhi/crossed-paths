@@ -181,3 +181,64 @@ def test_network_html_skips_edges_to_unknown_nodes(net_html):
 
 def test_network_html_empty_graph():
     assert "<html" in viz.network_html({"nodes": [], "edges": []}).lower()
+
+
+# ---------------- filter_network, scene styling, legend ----------------
+
+def _vis_edges(html):
+    import json
+    return json.loads(re.search(r"edges = new vis\.DataSet\((.*?)\);", html, re.S).group(1))
+
+
+def test_filter_network_keeps_only_chosen_types():
+    out = viz.filter_network(NETWORK, {"FOLLOWS"})
+    assert [e["type"] for e in out["edges"]] == ["FOLLOWS"]
+
+
+def test_filter_network_drops_isolated_keeps_me():
+    assert {n["id"] for n in viz.filter_network(NETWORK, {"FOLLOWS"})["nodes"]} == {"jon_snow", "samwell_tarly"}
+    alone = viz.filter_network(NETWORK, set())
+    assert {n["id"] for n in alone["nodes"]} == {"jon_snow"} and alone["edges"] == []
+
+
+def test_filter_network_does_not_mutate():
+    before = len(NETWORK["edges"]), len(NETWORK["nodes"])
+    viz.filter_network(NETWORK, {"FOLLOWS"})
+    assert (len(NETWORK["edges"]), len(NETWORK["nodes"])) == before
+
+
+def test_scene_links_are_light_and_thin():
+    scene = [e for e in _vis_edges(viz.network_html(NETWORK)) if e["title"].startswith("CO_PRESENT")]
+    assert scene[0]["color"] == {"color": "#2e86c1", "opacity": 0.35}
+    assert scene[0]["width"] <= 3
+    big = {"nodes": NETWORK["nodes"],
+           "edges": [{"source": "jon_snow", "target": "tormund", "type": "CO_PRESENT", "count": 500}]}
+    assert _vis_edges(viz.network_html(big))[0]["width"] <= 3
+
+
+def _vis_options(html):
+    import json
+    return json.loads(re.search(r"var options = (.*?);\n", html, re.S).group(1))
+
+
+def test_network_physics_spreads_nodes(net_html):
+    physics = _vis_options(net_html)["physics"]
+    assert physics["solver"] == "forceAtlas2Based"
+    assert physics["forceAtlas2Based"]["springLength"] == 140
+
+
+def test_network_html_escapes_hostile_names():
+    bad = {"nodes": [{"id": "x", "name": '</script><img src=x onerror="alert(1)">', "house": "", "isMe": True}],
+           "edges": []}
+    html = viz.network_html(bad)
+    assert "</script><img" not in html
+    assert "\\u003c/script\\u003e" in html
+
+
+def test_network_legend_html():
+    legend = viz.network_legend_html()
+    for label in ("Follows", "Mentions", "Shared scenes"):
+        assert label in legend
+    for style in viz.EDGE_STYLES.values():
+        assert style["color"] in legend
+    assert "dashed" in legend

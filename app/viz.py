@@ -46,6 +46,8 @@ EDGE_STYLES = {
     "CO_PRESENT": {"color": "#2e86c1", "dashes": False, "arrows": ""},
     "MENTIONED": {"color": "#e67e22", "dashes": True, "arrows": "to"},
 }
+EDGE_LABELS = {"FOLLOWS": "Follows", "MENTIONED": "Mentions", "CO_PRESENT": "Shared scenes"}
+SCENE_OPACITY = 0.35    # shared scenes are the most numerous links; fade them so follows stay readable
 
 
 def node_color(house="", source=None):
@@ -139,22 +141,38 @@ def popular_chart_data(rows):
 
 # ---------------- network (pyvis) ----------------
 
-def network_html(data, height="600px"):
-    """db.get_network(...) output → standalone HTML for st.components.v1.html(html, height=...).
+def filter_network(data, edge_types):
+    """Keep only edges whose type is in edge_types (and whose ends are both nodes); drop people left
+    with no edge, except "me".
 
-    FOLLOWS = purple arrows, CO_PRESENT = blue lines (thicker = more shared scenes),
-    MENTIONED = orange dashed arrows. Hover a node for name and house.
+    Returns a new {"nodes", "edges"} dict; `data` (db.get_network output) is not changed.
+    """
+    known = {n["id"] for n in data.get("nodes", [])}
+    edges = [dict(e) for e in data.get("edges", [])
+             if e["type"] in edge_types and e["source"] in known and e["target"] in known]
+    linked = {e["source"] for e in edges} | {e["target"] for e in edges}
+    nodes = [dict(n) for n in data.get("nodes", []) if n.get("isMe") or n["id"] in linked]
+    return {"nodes": nodes, "edges": edges}
+
+
+def network_html(data, height="600px"):
+    """db.get_network(...) output (optionally through filter_network) → standalone HTML.
+
+    Show it with st.iframe(html, height=620). FOLLOWS = purple arrows, CO_PRESENT = faded blue
+    lines (thicker = more shared scenes, max 3px), MENTIONED = orange dashed arrows.
+    Hover a node for name and house.
     """
     from pyvis.network import Network   # imported here so pages that only need DOT stay light
 
     net = Network(height=height, width="100%", directed=True, cdn_resources="in_line", bgcolor="#ffffff")
-    net.toggle_physics(True)
+    net.force_atlas_2based(gravity=-60, central_gravity=0.01, spring_length=140, spring_strength=0.06, damping=0.6)
+    label_font = {"size": 16, "color": "#191919", "strokeWidth": 3, "strokeColor": "#ffffff"}
     ids = set()
     for n in data.get("nodes", []):
         house = n.get("house", "")
         tip = n["name"] + (f"\nHouse {house}" if house else "") + f"\n@{n['id']}"
         color = ME_COLOR if n.get("isMe") else node_color(house, n.get("source"))
-        net.add_node(n["id"], label=n["name"], title=tip, color=color,
+        net.add_node(n["id"], label=n["name"], title=tip, color=color, font=label_font,
                      size=28 if n.get("isMe") else 16, borderWidth=3 if n.get("isMe") else 1)
         ids.add(n["id"])
     for e in data.get("edges", []):
@@ -162,7 +180,25 @@ def network_html(data, height="600px"):
             continue
         style = EDGE_STYLES.get(e["type"], {"color": DEFAULT_COLOR, "dashes": False, "arrows": ""})
         count = e.get("count", 1)
-        net.add_edge(e["source"], e["target"], color=style["color"], dashes=style["dashes"],
-                     arrows=style["arrows"], title=f"{e['type']} ({count})",
-                     width=1 + min(count, 50) / 10 if e["type"] == "CO_PRESENT" else 1.5)
+        if e["type"] == "CO_PRESENT":
+            color, width = {"color": style["color"], "opacity": SCENE_OPACITY}, 1 + min(count, 50) / 25
+        else:
+            color, width = style["color"], 1.5
+        net.add_edge(e["source"], e["target"], color=color, dashes=style["dashes"],
+                     arrows=style["arrows"], title=f"{e['type']} ({count})", width=width)
     return net.generate_html(notebook=False)
+
+
+def network_legend_html():
+    """Static legend for the network graph's three link types (show with st.html)."""
+    items = []
+    for edge_type, text in EDGE_LABELS.items():
+        style = EDGE_STYLES[edge_type]
+        line = "dashed" if style["dashes"] else "solid"
+        arrow = (f'<span style="color:{style["color"]};margin-left:-4px">&#9654;</span>'
+                 if style["arrows"] else "")
+        items.append(
+            f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:18px">'
+            f'<span style="display:inline-block;width:28px;border-top:3px {line} {style["color"]}"></span>'
+            f'{arrow}<span style="color:#191919">{text}</span></span>')
+    return '<div style="font-size:14px;line-height:2">' + "".join(items) + "</div>"
