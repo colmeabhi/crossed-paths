@@ -1,0 +1,2 @@
+# Shell scripts keep Unix line endings on every OS. Windows line endings break bash in WSL.
+*.sh text eol=lf
