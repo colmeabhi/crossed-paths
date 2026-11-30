@@ -3,18 +3,10 @@
 import streamlit as st
 
 import db
+import user_picker
 import viz
 
 QUERY = "separation_query"          # (from, to) of the last search, so results survive reruns
-
-
-@st.cache_data(ttl=300, show_spinner=False)
-def all_users():
-    return db.get_all_users()
-
-
-def label(user):
-    return f"{user['name']} (@{user['username']})"
 
 
 def swap():
@@ -46,26 +38,14 @@ def show_result(a, b):
 st.title("Degrees of separation")
 st.caption(f"The shortest chain of follows from one person to another, up to {db.MAX_SEPARATION} hops.")
 
-users = all_users()
-by_name = {u["username"]: u for u in users}
 me = st.session_state.get("username")
-if me and me not in by_name:
-    # Signed up after the cached list was built: add them so From still defaults to them.
-    profile = db.get_user(me)
-    if profile:
-        by_name[me] = {k: profile[k] for k in ("username", "name", "house")}
-usernames = list(by_name)
-
-if "sep_from" not in st.session_state and me in by_name:
-    st.session_state["sep_from"] = me
+by_name = user_picker.options(me)
 
 col1, col2 = st.columns(2)
 with col1:
-    src = st.selectbox("From", usernames, key="sep_from", index=None, format_func=lambda u: label(by_name[u]),
-                       placeholder="Type a name or username")
+    src = user_picker.pick("From", "sep_from", by_name, me=me)
 with col2:
-    dst = st.selectbox("To", usernames, key="sep_to", index=None, format_func=lambda u: label(by_name[u]),
-                       placeholder="Type a name or username")
+    dst = user_picker.pick("To", "sep_to", by_name)
 
 if st.button("Find path", type="primary", disabled=not (src and dst)):
     st.session_state[QUERY] = (src, dst)
