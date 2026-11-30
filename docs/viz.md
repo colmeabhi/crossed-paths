@@ -108,3 +108,20 @@ uv run python report/make_figures.py
 | `path_4_hops` | UC-13 example at the 4-hop limit: Tyene Sand reaches Hodor through Jaime Lannister, Jon Snow and Bran Stark. |
 
 Some pairs have more than one shortest chain of the same length (Hot Pie can also reach Jon Snow via Arya Stark), so the app can show a different chain with the same number of degrees.
+
+## Report screenshots
+
+`report/screenshots.py` takes the report screenshots of the UC-13 and network pages from the running app, as 2x PNGs in `report/screenshots/` (git ignores that folder):
+
+- UC-13: `uc13_path_found` (Tyene Sand to Hodor, 4), `uc13_no_path` (Emily Bennett to Bryan Gomez), `uc13_same_user`, and `uc13_reverse` (Tyrion Lannister to Allison Hill, then the reverse button)
+- Network: `network_default` (Jon Snow), `network_scenes_on`, and `network_empty` (Tyene Sand, season 1)
+
+```bash
+uvx playwright install chromium          # once per machine
+uvx --with playwright python report/screenshots.py
+```
+
+- Start the app first (`uv run streamlit run app/Home.py`), with Neo4j loaded.
+- Once the login page works, add `--user <username> --password <password>`. Until then, the temporary `setdefault` line in `Home.py` logs you in.
+- The script picks people by exact username. If a step can't find its control or picks the wrong person, it stops and names the screenshot rather than saving a wrong one.
+- Playwright runs through `uvx`, so it isn't a project dependency.
