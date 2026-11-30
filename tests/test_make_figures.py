@@ -38,7 +38,10 @@ def test_missing_dot_skips_paths_but_writes_charts(tmp_path, capsys):
     written = make_figures.main(tmp_path, dot_cmd="no-such-dot")
     assert written == files(CHARTS)
     assert not list(tmp_path.glob("path_*")) and not list(tmp_path.glob("schema.*"))
-    assert "Skipping path diagrams and schema: Graphviz 'dot' not found (macOS: brew install graphviz)" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Skipping path diagrams and schema: Graphviz 'dot' not found" in out
+    assert "winget install Graphviz.Graphviz" in out
+    assert "brew install graphviz" in out
 
 
 def test_output_is_deterministic(tmp_path):

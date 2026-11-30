@@ -3,8 +3,9 @@ Build the report figures from data/csv into report/figures/ (PNG at 2x and SVG).
 
     uv run python report/make_figures.py [--out DIR]
 
-Path diagrams and the schema need Graphviz's `dot` program (macOS: brew install graphviz). Without it they are
-skipped and the charts are still written. Output is byte-identical across runs on one machine.
+Path diagrams and the schema need Graphviz's `dot` program (Windows: winget install Graphviz.Graphviz;
+macOS: brew install graphviz). Without it they are skipped and the charts are still written. Output is
+byte-identical across runs on one machine.
 """
 
 import argparse
@@ -184,7 +185,10 @@ def main(out_dir=FIGURES_DIR, dot_cmd="dot"):
         written += path_diagrams(out_dir, users, follows, dot_cmd)
         written += _render_dot(schema_dot(), "schema", out_dir, dot_cmd)
     except FileNotFoundError:
-        print("Skipping path diagrams and schema: Graphviz 'dot' not found (macOS: brew install graphviz)")
+        print(
+            "Skipping path diagrams and schema: Graphviz 'dot' not found "
+            "(Windows: winget install Graphviz.Graphviz; macOS: brew install graphviz)"
+        )
     written.sort()
     for name in written:
         print(os.path.join(out_dir, name))
