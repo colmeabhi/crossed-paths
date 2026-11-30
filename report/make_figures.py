@@ -14,11 +14,12 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# lets this script import figure_data (same folder) and viz (app/) no matter where it's run from
 sys.path[:0] = [p for p in (HERE, os.path.join(os.path.dirname(HERE), "app")) if p not in sys.path]
 
 import matplotlib  # noqa: E402
 
-matplotlib.use("Agg")
+matplotlib.use("Agg")   # draw straight to files, no window (works on any machine, even without a screen)
 import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker  # noqa: E402
 
@@ -47,6 +48,11 @@ plt.rcParams.update({
 
 
 def _save(fig, out_dir, name):
+    """Save a chart as <name>.png and <name>.svg and return both file names.
+
+    The metadata=None bits leave out the date and version stamps, so rerunning gives the same files
+    and git doesn't see a change every time.
+    """
     fig.savefig(os.path.join(out_dir, name + ".png"), dpi=DPI, bbox_inches="tight",
                 facecolor="white", metadata={"Software": None})
     fig.savefig(os.path.join(out_dir, name + ".svg"), bbox_inches="tight",
@@ -61,8 +67,8 @@ def _hbar(labels, values, xlabel):
     y = range(len(labels))
     ax.barh(y, values, height=0.6, color=BAR, zorder=2)
     ax.set_yticks(list(y), labels)
-    ax.invert_yaxis()
-    pad = max(values) * 0.01
+    ax.invert_yaxis()                       # first item at the top instead of the bottom
+    pad = max(values) * 0.01                # small gap between the bar and its number
     for i, v in enumerate(values):
         ax.text(v + pad, i, f"{v:,}", va="center", ha="left", color=TEXT, fontsize=9)
     ax.set_xlim(0, max(values) * 1.12)
@@ -73,6 +79,7 @@ def _hbar(labels, values, xlabel):
 
 
 def _tidy(ax, grid_axis):
+    """Cleaner look: no top/right border, light grid lines behind the bars, no tick marks."""
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)
     ax.grid(axis=grid_axis, color=GRID, linewidth=0.8, zorder=0)
@@ -80,18 +87,21 @@ def _tidy(ax, grid_axis):
 
 
 def dataset_nodes(out_dir):
+    """Bar chart: characters, synthetic users and locations."""
     counts = fd.node_counts()
     fig, _ = _hbar([k for k, _ in counts], [v for _, v in counts], "Nodes")
     return _save(fig, out_dir, "dataset_nodes")
 
 
 def dataset_relationships(out_dir):
+    """Bar chart: how many of each relationship type."""
     counts = fd.relationship_counts()
     fig, _ = _hbar([k for k, _ in counts], [v for _, v in counts], "Relationships")
     return _save(fig, out_dir, "dataset_relationships")
 
 
 def most_followed(out_dir, users, follows):
+    """Bar chart: the 10 most-followed users (UC-12), with their house in parentheses."""
     df = viz.popular_chart_data(fd.top_followed(users, follows))
     labels = [f"{n} ({h})" if h else n for n, h in zip(df["name"], df["house"])]
     fig, _ = _hbar(labels, [int(v) for v in df["followers"]], "Followers")
@@ -106,6 +116,7 @@ def hops_note(users, follows, start="jon_snow"):
 
 
 def hops_from(out_dir, users, follows, start="jon_snow"):
+    """Bar chart: how many people `start` can reach in exactly 1, 2, 3 and 4 follows (UC-13)."""
     counts = fd.hop_counts(follows, start)
     labels = [f"{h} hop{'' if h == 1 else 's'}" for h in counts]
     values = list(counts.values())
@@ -123,14 +134,16 @@ def hops_from(out_dir, users, follows, start="jon_snow"):
 def _render_dot(dot, name, out_dir, dot_cmd):
     """DOT source -> <name>.png (2x) and <name>.svg via Graphviz. Raises FileNotFoundError without dot."""
     written = []
-    for fmt, extra in (("png", ["-Gdpi=192"]), ("svg", [])):
+    for fmt, extra in (("png", ["-Gdpi=192"]), ("svg", [])):     # 192 dpi = 2x so the PNG stays sharp
         out = os.path.join(out_dir, f"{name}.{fmt}")
+        # runs the dot program and feeds it the diagram text
         subprocess.run([dot_cmd, f"-T{fmt}", *extra, "-o", out], input=dot.encode(), check=True)
         written.append(f"{name}.{fmt}")
     return written
 
 
 def path_diagrams(out_dir, users, follows, dot_cmd="dot"):
+    """The three UC-13 example chains (2, 3 and 4 hops), drawn the same way the app draws them."""
     written = []
     for chain in fd.EXAMPLE_CHAINS:
         fd.check_chain(follows, chain)                       # never draw a path that isn't real
@@ -145,6 +158,7 @@ NEUTRAL = "#666666"
 
 
 def _box(title, props):
+    """A node box for the schema: the label on top, one property per row (Graphviz HTML table)."""
     rows = "".join(f'<TR><TD ALIGN="LEFT">{p}</TD></TR>' for p in props)
     return (f'<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" COLOR="#bbbbbb">'
             f'<TR><TD BGCOLOR="#eef3fb"><B>{title}</B></TD></TR>{rows}</TABLE>>')
@@ -174,6 +188,7 @@ def schema_dot():
 
 
 def main(out_dir=FIGURES_DIR, dot_cmd="dot"):
+    """Build every figure into out_dir and return the file names. dot_cmd is only changed by tests."""
     out_dir = os.fspath(out_dir)
     users, follows = fd.load_users(), fd.load_follows()
     for chain in fd.EXAMPLE_CHAINS:          # fail before touching any file, never leave a half-updated set
@@ -181,7 +196,7 @@ def main(out_dir=FIGURES_DIR, dot_cmd="dot"):
     os.makedirs(out_dir, exist_ok=True)
     written = dataset_nodes(out_dir) + dataset_relationships(out_dir)
     written += most_followed(out_dir, users, follows) + hops_from(out_dir, users, follows)
-    try:
+    try:                                     # these two need Graphviz; the charts above don't
         written += path_diagrams(out_dir, users, follows, dot_cmd)
         written += _render_dot(schema_dot(), "schema", out_dir, dot_cmd)
     except FileNotFoundError:

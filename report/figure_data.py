@@ -22,6 +22,7 @@ EXAMPLE_CHAINS = [
 
 
 def _rows(csv_dir, name):
+    """Every row of one CSV in data/csv as a dict (column name -> value)."""
     with open(os.path.join(csv_dir, name), encoding="utf-8", newline="") as f:
         return list(csv.DictReader(f))
 
@@ -45,6 +46,7 @@ def load_follows(csv_dir=CSV_DIR):
 
 
 def node_counts(csv_dir=CSV_DIR):
+    """How many of each kind of node there are, for the dataset chart."""
     return [("Characters", len(_rows(csv_dir, "users.csv"))),
             ("Synthetic users", len(_rows(csv_dir, "synthetic_users.csv"))),
             ("Locations", len(_rows(csv_dir, "locations.csv")))]
@@ -53,6 +55,7 @@ def node_counts(csv_dir=CSV_DIR):
 def relationship_counts(csv_dir=CSV_DIR):
     """Relationships by type, as load_db.py creates them, largest first."""
     locations = {r["name"] for r in _rows(csv_dir, "locations.csv")}
+    # load_db.py also links each synthetic user to their home region with WAS_AT, so count those too
     synthetic_homes = sum(1 for r in _rows(csv_dir, "synthetic_users.csv") if r["home_location"] in locations)
     counts = {
         "FOLLOWS": len(_rows(csv_dir, "follows_seed.csv")) + len(_rows(csv_dir, "synthetic_follows.csv")),
@@ -66,10 +69,12 @@ def relationship_counts(csv_dir=CSV_DIR):
 
 def _distances(follows, start, max_hops):
     """Directed BFS: {username: hops} for everyone within max_hops of start (start itself is 0)."""
+    # breadth-first: everyone 1 follow away first, then 2, and so on, so the first time we reach
+    # someone is the shortest way there
     dist, queue = {start: 0}, deque([start])
     while queue:
         n = queue.popleft()
-        if dist[n] == max_hops:
+        if dist[n] == max_hops:              # don't go past the limit (4, same as the app)
             continue
         for m in follows.get(n, ()):
             if m not in dist:
@@ -91,9 +96,10 @@ def shortest_hops(follows, a, b, max_hops=MAX_HOPS):
 
 def check_chain(follows, chain):
     """Raise ValueError unless every link is a real follow and the chain is a shortest path."""
-    for x, y in zip(chain, chain[1:]):
+    for x, y in zip(chain, chain[1:]):                   # each person must really follow the next one
         if y not in follows.get(x, ()):
             raise ValueError(f"{chain[0]} -> {chain[-1]}: {x} does not follow {y}")
+    # and there can't be a shorter way, or the app would show a different (shorter) path
     best = shortest_hops(follows, chain[0], chain[-1], max_hops=len(chain) - 1)
     if best != len(chain) - 1:
         raise ValueError(f"{chain[0]} -> {chain[-1]}: {len(chain) - 1} hops is not a shortest path "
@@ -102,7 +108,7 @@ def check_chain(follows, chain):
 
 def top_followed(users, follows, limit=10):
     """Most-followed first, ties by name, shaped like db.get_popular: [{username, name, house, followers}]."""
-    c = Counter(b for targets in follows.values() for b in targets)
+    c = Counter(b for targets in follows.values() for b in targets)   # followers per person
     rows = [{"username": u, "name": users[u]["name"], "house": users[u]["house"], "followers": n}
             for u, n in c.items() if u in users]
     rows.sort(key=lambda r: (-r["followers"], r["name"]))

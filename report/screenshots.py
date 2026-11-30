@@ -59,10 +59,12 @@ def option_pattern(username):
 
 
 def _widget(page, testid, label):
+    """Find a Streamlit widget by its type (like "stSelectbox") and the label shown above it."""
     return page.locator(f'[data-testid="{testid}"]').filter(has_text=label).first
 
 
 def _do(page, step):
+    """Do one step from SHOTS in the browser: pick a user, click a button, toggle a pill or move a slider."""
     kind = step[0]
     if kind == "pick":
         box = _widget(page, "stSelectbox", step[1])
@@ -70,6 +72,7 @@ def _do(page, step):
         page.keyboard.type(step[2])                   # search is loose: "jon_snow" also finds baby_jon_snow
         page.get_by_role("option", name=option_pattern(step[2])).first.click()
         page.wait_for_timeout(600)
+        # double check the box shows the right person before taking any screenshot
         if not option_pattern(step[2]).search(box.locator("input").input_value().strip()):
             raise RuntimeError(f"picked the wrong person for {step[1]}: wanted @{step[2]}")
     elif kind == "click":
@@ -79,6 +82,7 @@ def _do(page, step):
     elif kind == "slider":
         _, label, value, minimum = step
         handle = _widget(page, "stSlider", label).get_by_role("slider")
+        # sliders are easier with the keyboard: Home jumps to the minimum, then step right
         handle.focus()
         page.keyboard.press("Home")
         for _ in range(value - minimum):
@@ -96,6 +100,7 @@ def _open_page(page, title):
 
 
 def main(argv=None):
+    """Open the app in a headless Chromium, log in if needed, then take every shot in SHOTS."""
     parser = argparse.ArgumentParser(description="Report screenshots of the UC-13 and network pages.")
     parser.add_argument("--url", default="http://localhost:8501")
     parser.add_argument("--user")
@@ -104,11 +109,13 @@ def main(argv=None):
     parser.add_argument("--chromium", help="path to a Chromium binary (optional)")
     args = parser.parse_args(argv)
 
+    # imported here, not at the top, so the tests can import this file without Playwright installed
     from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
     os.makedirs(args.out, exist_ok=True)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(**({"executable_path": args.chromium} if args.chromium else {}))
+        # tall window so each page fits in one shot; scale 2 = sharp 2x images for the report
         page = browser.new_page(viewport={"width": 1280, "height": 1700}, device_scale_factor=2)
         page.set_default_timeout(15000)
         page.goto(args.url)
@@ -137,6 +144,7 @@ def main(argv=None):
                 if shot["page"] == NETWORK and page.locator("iframe").count():
                     page.wait_for_timeout(7000)       # let the graph layout settle
                 path = os.path.join(args.out, shot["name"] + ".png")
+                # screenshot only the main area, not the sidebar
                 page.locator('[data-testid="stMainBlockContainer"]').screenshot(path=path)
                 print(path)
             except PlaywrightTimeout as e:
