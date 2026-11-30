@@ -12,6 +12,7 @@ For running the project, see the [root README](../README.md).
 | Understand how the pieces fit | [architecture.md](architecture.md) |
 | See what's in the database | [data-model.md](data-model.md) |
 | Call the back end from a page or from auth code | [db-api.md](db-api.md) |
+| Draw graphs and charts, or rebuild the report figures | [viz.md](viz.md) |
 | Understand how suggestions are scored | [recommendations.md](recommendations.md) |
 | Change or rerun the data pipeline | [pipeline.md](pipeline.md) |
 | Know where the data comes from and its limits | [dataset.md](dataset.md) |
