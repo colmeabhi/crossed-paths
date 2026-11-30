@@ -134,8 +134,10 @@ def path_diagrams(out_dir, users, follows, dot_cmd="dot"):
 
 def main(out_dir=FIGURES_DIR, dot_cmd="dot"):
     out_dir = os.fspath(out_dir)
-    os.makedirs(out_dir, exist_ok=True)
     users, follows = fd.load_users(), fd.load_follows()
+    for chain in fd.EXAMPLE_CHAINS:          # fail before touching any file, never leave a half-updated set
+        fd.check_chain(follows, chain)
+    os.makedirs(out_dir, exist_ok=True)
     written = dataset_nodes(out_dir) + dataset_relationships(out_dir)
     written += most_followed(out_dir, users, follows) + hops_from(out_dir, users, follows)
     try:

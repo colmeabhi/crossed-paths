@@ -1,10 +1,16 @@
 """report/make_figures.py: writes every report figure as PNG and SVG, reproducibly."""
 
+import os
 import shutil
+import subprocess
+import sys
 
 import pytest
 
+import figure_data as fd
 import make_figures
+
+SCRIPT = os.path.join(os.path.dirname(__file__), "..", "report", "make_figures.py")
 
 CHARTS = ["dataset_nodes", "dataset_relationships", "hops_from_jon_snow", "most_followed"]
 PATHS = ["path_2_hops", "path_3_hops", "path_4_hops"]
@@ -62,3 +68,22 @@ def test_hops_note_text():
     import figure_data as fd
     note = make_figures.hops_note(fd.load_users(), fd.load_follows())
     assert note == "Not reachable within 4 hops: 938 of 1,026 other users"
+
+
+def test_broken_chain_writes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(fd, "EXAMPLE_CHAINS", [fd.EXAMPLE_CHAINS[0], ["hot_pie", "jon_snow"]])
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match="hot_pie"):
+        make_figures.main(out)
+    assert not out.exists() or not any(out.iterdir())
+
+
+def test_cli_runs_from_other_cwd(tmp_path):
+    out = tmp_path / "out"
+    run = subprocess.run([sys.executable, SCRIPT, "--out", str(out)], cwd=tmp_path, capture_output=True, text=True)
+    assert run.returncode == 0, run.stderr
+    written = sorted(p.name for p in out.iterdir())
+    printed = [os.path.basename(line) for line in run.stdout.splitlines() if line.startswith(str(out))]
+    assert printed == written
+    expected = CHARTS + (PATHS if shutil.which("dot") else [])
+    assert written == files(expected)
