@@ -37,11 +37,12 @@ with col1:
     season = st.slider("Season", 1, 8, 8, key="net_season",
                        help="Hides shared scenes and story follows that started later.")
 with col2:
-    limit = st.slider("People shown", 10, 50, 30, key="net_limit", help="Strongest connections first.")
+    limit = st.slider("People shown", 10, 50, 30, key="net_limit",
+                      help="Including the person whose network it is. Strongest connections first.")
 chosen = st.pills("Show", list(TYPE_BY_LABEL), selection_mode="multi", default=DEFAULT_TYPES, key="net_types")
 
 if who:
-    data = db.get_network(who, season=season, limit=limit)
+    data = db.get_network(who, season=season, limit=limit - 1)     # get_network's limit counts neighbors only
     if not data["nodes"]:
         st.error(f"User not found: @{who}")
     else:

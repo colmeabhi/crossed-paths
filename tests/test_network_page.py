@@ -74,7 +74,7 @@ def test_defaults(fake_db):
     at = run()
     assert at.title[0].value == "Network graph"
     assert at.selectbox(key="net_who").value == "jon_snow"
-    assert fake_db[-1] == ("jon_snow", 8, 30)
+    assert fake_db[-1] == ("jon_snow", 8, 29)            # People shown counts you too: 29 neighbors + you
     assert at.get("button_group")[0].value == ["Follows", "Mentions"]
     html = srcdoc(at)
     assert html and "Samwell Tarly" in html and "Arya Stark" in html
@@ -85,7 +85,7 @@ def test_season_and_people_sliders_pass_through(fake_db):
     at = run()
     at.slider(key="net_season").set_value(3)
     at.slider(key="net_limit").set_value(10).run()
-    assert fake_db[-1] == ("jon_snow", 3, 10)
+    assert fake_db[-1] == ("jon_snow", 3, 9)
 
 
 def test_scenes_toggle_adds_scene_links(fake_db):
