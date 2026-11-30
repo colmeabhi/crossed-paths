@@ -242,3 +242,12 @@ def test_network_legend_html():
     for style in viz.EDGE_STYLES.values():
         assert style["color"] in legend
     assert "dashed" in legend
+
+
+@pytest.mark.parametrize("name", ['<img src=x data-href=1 onerror="document.body.dataset.pwned=1">', "Tyrion href Lannister"])
+def test_network_html_never_uses_raw_html_tooltips(name):
+    # pyvis switches to a template that does popup.innerHTML = title when any title contains "href"
+    data = {"nodes": [{"id": "x", "name": name, "house": "", "isMe": True},
+                      {"id": "y", "name": "Y", "house": "", "isMe": False}],
+            "edges": [{"source": "x", "target": "y", "type": "FOLLOWS", "count": 1}]}
+    assert "popup.innerHTML" not in viz.network_html(data)

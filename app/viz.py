@@ -171,6 +171,9 @@ def network_html(data, height="600px"):
     for n in data.get("nodes", []):
         house = n.get("house", "")
         tip = n["name"] + (f"\nHouse {house}" if house else "") + f"\n@{n['id']}"
+        # pyvis switches to a template that injects titles as raw HTML (popup.innerHTML) when any
+        # title contains "href". Names come from sign-ups, so break that word with a zero-width space.
+        tip = tip.replace("href", "hre\u200bf")
         color = ME_COLOR if n.get("isMe") else node_color(house, n.get("source"))
         net.add_node(n["id"], label=n["name"], title=tip, color=color, font=label_font,
                      size=28 if n.get("isMe") else 16, borderWidth=3 if n.get("isMe") else 1)
