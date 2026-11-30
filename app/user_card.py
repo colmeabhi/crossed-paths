@@ -26,9 +26,15 @@ FOLLOW_MESSAGES = {
 
 
 def initials(name):
-    """"Jon Snow" -> "JS", "Hodor" -> "H", "" -> "?". At most two letters."""
+    """"Jon Snow" -> "JS", "Brienne of Tarth" -> "BT", "Hodor" -> "H", "" -> "?".
+
+    First and last name, skipping little lowercase words like "of" (unless that's all there is).
+    """
     words = [w for w in name.split() if w[:1].isalnum()]
-    return "".join(w[0] for w in words[:2]).upper() or "?"
+    big = [w for w in words if not w[0].islower()] or words
+    if not big:
+        return "?"
+    return (big[0][0] + (big[-1][0] if len(big) > 1 else "")).upper()
 
 
 def avatar_html(user):
@@ -82,7 +88,7 @@ def card(user, me, key, note=None, action="follow"):
     note: an optional extra line under the name. action: "follow", "unfollow" or None for no button.
     """
     with st.container(border=True):
-        pic, info, button = st.columns([1, 7, 2], vertical_alignment="center")
+        pic, info, button = st.columns([1, 6, 3], vertical_alignment="center")
         with pic:
             st.html(avatar_html(user))
         with info:

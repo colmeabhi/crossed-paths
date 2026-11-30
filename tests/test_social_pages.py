@@ -134,7 +134,9 @@ def click(at, key):
 def test_initials():
     assert user_card.initials("Jon Snow") == "JS"
     assert user_card.initials("Hodor") == "H"
-    assert user_card.initials("Daenerys Stormborn Targaryen") == "DS"
+    assert user_card.initials("Daenerys Stormborn Targaryen") == "DT"
+    assert user_card.initials("Brienne of Tarth") == "BT"
+    assert user_card.initials("hot pie") == "HP"
     assert user_card.initials("") == "?"
 
 
