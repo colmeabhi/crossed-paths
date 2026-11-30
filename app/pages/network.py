@@ -6,15 +6,17 @@ import db
 import user_picker
 import viz
 
-TYPE_BY_LABEL = {label: edge_type for edge_type, label in viz.EDGE_LABELS.items()}
+TYPE_BY_LABEL = {label: edge_type for edge_type, label in viz.EDGE_LABELS.items()}   # "Follows" -> "FOLLOWS"
 DEFAULT_TYPES = ["Follows", "Mentions"]       # shared scenes start off: they outnumber the rest and hide it
 
 
 def plural(n, word):
+    """plural(1, "follow") -> "1 follow", plural(3, "follow") -> "3 follows"."""
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
 def counts_line(shown):
+    """The line above the graph, like "30 people · 36 follows · 33 mentions". Skips types with 0."""
     by_type = {t: sum(e["type"] == t for e in shown["edges"]) for t in viz.EDGE_LABELS}
     n = len(shown["nodes"])
     parts = [f"{n} {'person' if n == 1 else 'people'}"]
@@ -51,6 +53,7 @@ def network_data(username, season, limit):
 
 @st.cache_data(ttl=60, show_spinner=False)
 def graph_html(shown, me):
+    """The graph as HTML, cached too bc building it takes a moment (it's ~700 KB)."""
     return viz.network_html(shown, height="600px", me=me)
 
 
@@ -61,13 +64,14 @@ else:
     if not data["nodes"]:
         st.error(f"User not found: @{viz.md_escape(who)}")
     else:
+        # keep only the link types turned on under "Show"
         shown = viz.filter_network(data, {TYPE_BY_LABEL[c] for c in chosen or []})
         if not shown["edges"]:
             name = users[who]["name"] if who in users else who
             st.info(f"No links to show for {viz.md_escape(name)} in season {season} with these link types. "
                     "Try a later season or turn on more link types.")
         else:
-            me_drawn = any(n["id"] == me for n in shown["nodes"])
+            me_drawn = any(n["id"] == me for n in shown["nodes"])   # only show "You" in the legend if you're in it
             st.html(viz.network_legend_html(show_me=me_drawn))
             st.caption(counts_line(shown))
             st.iframe(graph_html(shown, me), height=620)

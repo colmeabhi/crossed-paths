@@ -17,6 +17,8 @@ def swap():
 
 
 def show_result(a, b):
+    """Look up the path from a to b and show it, or explain why there isn't one."""
+    # check both users still exist first (the picker list is cached, so someone could be gone)
     missing = [u for u in dict.fromkeys((a, b)) if db.get_user(u) is None]
     if missing:
         st.error("User not found: " + ", ".join(f"@{viz.md_escape(u)}" for u in missing))
@@ -31,8 +33,8 @@ def show_result(a, b):
         st.info("That's the same person: 0 degrees.")
         return
     st.metric("Degrees of separation", n)
-    st.graphviz_chart(viz.path_dot(path))
-    st.write(" → ".join(viz.md_escape(u["name"]) for u in path))
+    st.graphviz_chart(viz.path_dot(path))                   # drawn in the browser, no Graphviz install needed
+    st.write(" → ".join(viz.md_escape(u["name"]) for u in path))   # same chain as text
 
 
 st.title("Degrees of separation")
@@ -50,6 +52,8 @@ with col2:
 if st.button("Find path", type="primary", disabled=not (src and dst)):
     st.session_state[QUERY] = (src, dst)
 
+# Only show a result for the pair that was searched. Changing a picker hides the old result
+# until Find path is clicked again.
 if src and dst and st.session_state.get(QUERY) == (src, dst):
     st.subheader(f"{viz.md_escape(by_name[src]['name'])} → {viz.md_escape(by_name[dst]['name'])}")
     show_result(src, dst)

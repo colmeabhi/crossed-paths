@@ -5,7 +5,10 @@ and give back a DOT string, a DataFrame or an HTML string. No Cypher, no Streaml
   path_dot(path)                 UC-13  Graphviz chain A -> B -> C      (st.graphviz_chart)
   mutuals_dot(a, b, users)       UC-8   A and B pointing at shared follows (st.graphviz_chart)
   popular_chart_data(rows)       UC-12  DataFrame for a horizontal bar   (st.bar_chart / altair)
-  network_html(data)             extra  pyvis HTML for get_network()     (st.components.v1.html)
+  network_html(data)             extra  pyvis HTML for get_network()     (st.iframe)
+
+Pages call these with whatever db.py gave them and just display the result. Keeping the drawing
+code here means it can be tested without Neo4j or a running app (see tests/test_viz.py).
 """
 
 import html
@@ -39,9 +42,10 @@ SOURCE_COLORS = {
     "synthetic": "#a9cce3",   # Faker-generated user
     "app": "#a3e4d7",         # someone who signed up in the app
 }
-DEFAULT_COLOR = "#d5d8dc"
-ME_COLOR = "#3b5bdb"
+DEFAULT_COLOR = "#d5d8dc"   # no house and no known source
+ME_COLOR = "#3b5bdb"        # the logged-in user on the network graph
 
+# How each relationship type is drawn on the network graph (and in its legend)
 EDGE_STYLES = {
     "FOLLOWS": {"color": "#7d3c98", "dashes": False, "arrows": "to"},
     "CO_PRESENT": {"color": "#2e86c1", "dashes": False, "arrows": ""},
@@ -61,11 +65,14 @@ def node_color(house="", source=None):
 def text_color(fill):
     """Black or white text, whichever reads better on `fill` (#rrggbb)."""
     r, g, b = (int(fill[i:i + 2], 16) for i in (1, 3, 5))
+    # perceived brightness (green counts most, blue least); light fill -> black text
     return "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#ffffff"
 
 
 # ---------------- text ----------------
 
+# Characters Markdown (or Streamlit) would treat as formatting. Anyone can sign up with any name,
+# so a name like "**Bob**" or "![x](url)" has to show as plain text, not bold text or an image.
 _MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!|<>~$:])")
 
 
@@ -83,6 +90,8 @@ def dot_escape(text):
 
 
 def _dot_node(node_id, user, shape="box"):
+    """One person as a DOT node line: filled with their house color, name as the label and
+    @username (plus house) as the hover tooltip."""
     fill = node_color(user.get("house", ""), user.get("source"))
     label = dot_escape(user.get("name") or user.get("username", ""))
     house = user.get("house", "")
@@ -91,6 +100,7 @@ def _dot_node(node_id, user, shape="box"):
             f'style="rounded,filled", fillcolor="{fill}", fontcolor="{text_color(fill)}"];')
 
 
+# Shared font and arrow style for every Graphviz diagram
 _DOT_HEADER = [
     '  node [fontname="Helvetica"];',
     '  edge [fontname="Helvetica", fontsize=10, color="#7d3c98", fontcolor="#555555"];',
@@ -99,10 +109,11 @@ _DOT_HEADER = [
 
 def path_dot(path):
     """UC-13. Left-to-right chain of names from db.get_path(...)["path"], arrows labeled "follows"."""
-    lines = ["digraph path {", "  rankdir=LR;", *_DOT_HEADER]
+    lines = ["digraph path {", "  rankdir=LR;", *_DOT_HEADER]     # LR = left to right
+    # ids are n0, n1, ... instead of usernames so odd characters in a username can't break the DOT
     for i, u in enumerate(path):
         lines.append(_dot_node(f"n{i}", u))
-    for i in range(len(path) - 1):
+    for i in range(len(path) - 1):                                   # one arrow per follow in the chain
         lines.append(f'  "n{i}" -> "n{i + 1}" [label="follows"];')
     lines.append("}")
     return "\n".join(lines)
@@ -130,6 +141,7 @@ def mutuals_dot(a, b, users, cap=15):
         # Written m -> b with dir=back: B ranks to the right, but the arrow still points b → m.
         lines.append(f'  "{m}" -> "b" [dir=back{dashed}];')
     if not middle:
+        # nobody in common: show a note between A and B (invisible edges keep it in the middle)
         lines.append('  "none" [label="no one in common", shape=plaintext, fontcolor="#555555"];')
         lines.append('  "a" -> "none" [style=invis]; "none" -> "b" [style=invis];')
     lines.append("}")
@@ -146,6 +158,7 @@ def popular_chart_data(rows):
     """
     df = pd.DataFrame(rows, columns=["username", "name", "house", "followers"])
     df["label"] = df["name"] + " (@" + df["username"] + ")"
+    # most followers first; same count -> alphabetical, so the order never changes between runs
     df = df.sort_values(["followers", "name"], ascending=[False, True], kind="stable").reset_index(drop=True)
     return df[["label", "username", "name", "house", "followers"]]
 
@@ -159,8 +172,10 @@ def filter_network(data, edge_types):
     Returns a new {"nodes", "edges"} dict; `data` (db.get_network output) is not changed.
     """
     known = {n["id"] for n in data.get("nodes", [])}
+    # keep the links of the chosen types (and only ones where both people are in the graph)
     edges = [dict(e) for e in data.get("edges", [])
              if e["type"] in edge_types and e["source"] in known and e["target"] in known]
+    # then drop anyone who has no links left, so the graph doesn't fill up with loose dots
     linked = {e["source"] for e in edges} | {e["target"] for e in edges}
     nodes = [dict(n) for n in data.get("nodes", []) if n.get("isMe") or n["id"] in linked]
     return {"nodes": nodes, "edges": edges}
@@ -177,12 +192,16 @@ def network_html(data, height="600px", me=None):
     """
     from pyvis.network import Network   # imported here so pages that only need DOT stay light
 
+    # in_line puts the vis.js library inside the HTML, so the graph works without internet
     net = Network(height=height, width="100%", directed=True, cdn_resources="in_line", bgcolor="#ffffff")
+    # physics settings that spread people out instead of piling them in the middle
     net.force_atlas_2based(gravity=-60, central_gravity=0.01, spring_length=140, spring_strength=0.06, damping=0.6)
+    # dark names with a white outline so they stay readable on top of the lines
     label_font = {"size": 16, "color": "#191919", "strokeWidth": 3, "strokeColor": "#ffffff"}
     ids = set()
     for n in data.get("nodes", []):
         house = n.get("house", "")
+        # "you" = the logged-in user if we know who that is, otherwise whoever's network this is
         is_you = n["id"] == me if me else n.get("isMe")
         you = " (you)" if me and is_you else ""
         tip = n["name"] + you + (f"\nHouse {house}" if house else "") + f"\n@{n['id']}"
@@ -194,11 +213,12 @@ def network_html(data, height="600px", me=None):
                      size=28 if n.get("isMe") else 16, borderWidth=3 if is_you else 1)
         ids.add(n["id"])
     for e in data.get("edges", []):
-        if e["source"] not in ids or e["target"] not in ids:
+        if e["source"] not in ids or e["target"] not in ids:      # pyvis errors on links to missing people
             continue
         style = EDGE_STYLES.get(e["type"], {"color": DEFAULT_COLOR, "dashes": False, "arrows": ""})
         count = e.get("count", 1)
         if e["type"] == "CO_PRESENT":
+            # more shared scenes -> thicker line: 1px for 1 scene up to 3px at 50+ scenes
             color, width = {"color": style["color"], "opacity": SCENE_OPACITY}, 1 + min(count, 50) / 25
         else:
             color, width = style["color"], 1.5
