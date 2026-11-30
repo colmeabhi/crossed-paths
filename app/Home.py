@@ -14,6 +14,7 @@ if st.session_state.get("username"):
     page = st.navigation([
         pages["home"],
         pages["separation"],
+        pages["network"],
         pages["logout"]
     ])
 else:

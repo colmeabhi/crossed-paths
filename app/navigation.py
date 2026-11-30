@@ -1,5 +1,5 @@
 import streamlit as st
-from icons import LOGIN, LOGOUT, SIGNUP, HOME, CONNECTIONS
+from icons import LOGIN, LOGOUT, SIGNUP, HOME, CONNECTIONS, NETWORK
 
 
 def get_pages():
@@ -23,6 +23,11 @@ def get_pages():
             "pages/separation.py",
             title="Degrees of separation",
             icon=CONNECTIONS
+        ),
+        "network": st.Page(
+            "pages/network.py",
+            title="Network graph",
+            icon=NETWORK
         ),
         "logout": st.Page(
             "pages/logout.py",
