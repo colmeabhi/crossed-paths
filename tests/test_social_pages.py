@@ -1,0 +1,281 @@
+"""The UC-5 to UC-12 pages and Encounters, driven with Streamlit's AppTest and a fake db.
+
+No Neo4j needed: the db functions the pages call are swapped for a small in-memory graph, so the
+tests check what the pages show and which db calls the buttons make.
+"""
+
+import os
+import re
+
+import pytest
+import streamlit as st
+from streamlit.testing.v1 import AppTest
+
+import db
+import user_card
+
+PAGES = os.path.join(os.path.dirname(__file__), "..", "app", "pages")
+
+PEOPLE = {
+    "arya_stark": ("Arya Stark", "Stark"), "jon_snow": ("Jon Snow", "Stark"),
+    "sansa_stark": ("Sansa Stark", "Stark"), "hodor": ("Hodor", ""),
+    "tyrion_lannister": ("Tyrion Lannister", "Lannister"), "emily_bennett": ("Emily Bennett", ""),
+}
+START_FOLLOWS = {("arya_stark", "jon_snow"), ("jon_snow", "sansa_stark"), ("jon_snow", "hodor"),
+                 ("sansa_stark", "arya_stark"), ("tyrion_lannister", "jon_snow"),
+                 ("tyrion_lannister", "hodor"), ("sansa_stark", "jon_snow")}
+
+
+def summary(username):
+    name, house = PEOPLE[username]
+    return {"username": username, "name": name, "house": house}
+
+
+class FakeDb:
+    """Just enough of db.py for the pages, backed by a set of (follower, followed) pairs."""
+
+    def __init__(self):
+        self.follows = set(START_FOLLOWS)
+
+    def by_name(self, names):
+        return sorted((summary(u) for u in names), key=lambda s: s["name"])
+
+    def follow(self, me, them):
+        if me == them:
+            return db.SELF
+        if me not in PEOPLE or them not in PEOPLE:
+            return db.NOT_FOUND
+        if (me, them) in self.follows:
+            return db.ALREADY_FOLLOWING
+        self.follows.add((me, them))
+        return db.FOLLOWED
+
+    def unfollow(self, me, them):
+        if (me, them) in self.follows:
+            self.follows.remove((me, them))
+            return True
+        return False
+
+    def get_following(self, u):
+        return self.by_name(b for a, b in self.follows if a == u)
+
+    def get_followers(self, u):
+        return self.by_name(a for a, b in self.follows if b == u)
+
+    def get_mutuals(self, a, b):
+        mine = {y for x, y in self.follows if x == a}
+        return self.by_name(y for x, y in self.follows if x == b and y in mine)
+
+    def get_recommendations(self, me, limit=10):
+        mine = {y for x, y in self.follows if x == me}
+        two_hops = {y for x, y in self.follows if x in mine and y != me and y not in mine}
+        return [{**summary(u), "reason": "followed by someone you follow"} for u in sorted(two_hops)][:limit]
+
+    def count_users(self):
+        return len(PEOPLE)
+
+    def get_all_users(self, limit=None, offset=0):
+        everyone = self.by_name(PEOPLE)
+        return everyone[offset:offset + limit] if limit else everyone[offset:]
+
+    def search_users(self, text, limit=50):
+        q = text.strip().lower()
+        return [] if not q else [s for s in self.by_name(PEOPLE)
+                                 if q in s["name"].lower() or q in s["username"]][:limit]
+
+    def get_popular(self, limit=10):
+        counts = {u: sum(b == u for _, b in self.follows) for u in PEOPLE}
+        ranked = sorted((u for u in PEOPLE if counts[u]), key=lambda u: (-counts[u], PEOPLE[u][0]))
+        return [{**summary(u), "followers": counts[u]} for u in ranked[:limit]]
+
+    def get_encounter_suggestions(self, me, limit=10):
+        return [{**summary("tyrion_lannister"), "reason": "shared 12 scenes"}]
+
+    def get_user(self, u):
+        return {**summary(u), "email": "", "bio": ""} if u in PEOPLE else None
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    f = FakeDb()
+    for name in ("follow", "unfollow", "get_following", "get_followers", "get_mutuals", "get_recommendations",
+                 "count_users", "get_all_users", "search_users", "get_popular", "get_encounter_suggestions",
+                 "get_user"):
+        monkeypatch.setattr(db, name, getattr(f, name))
+    st.cache_data.clear()
+    yield f
+    st.cache_data.clear()
+
+
+def open_page(name, me="arya_stark"):
+    at = AppTest.from_file(os.path.join(PAGES, name), default_timeout=10)
+    if me:
+        at.session_state["username"] = me
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
+def page_text(at):
+    """Everything the page says, with Markdown backslash escapes removed."""
+    parts = [m.value for kind in ("markdown", "caption", "info", "warning", "success", "error", "subheader")
+             for m in getattr(at, kind)]
+    return re.sub(r"\\(.)", r"\1", "\n".join(parts))
+
+
+def click(at, key):
+    at.button(key=key).click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+# ---- the card ----
+
+def test_initials():
+    assert user_card.initials("Jon Snow") == "JS"
+    assert user_card.initials("Hodor") == "H"
+    assert user_card.initials("Daenerys Stormborn Targaryen") == "DS"
+    assert user_card.initials("") == "?"
+
+
+def test_each_follow_result_has_its_own_message():
+    user = summary("jon_snow")
+    msgs = {r: user_card.follow_message(r, user) for r in (db.FOLLOWED, db.SELF, db.ALREADY_FOLLOWING, db.NOT_FOUND)}
+    assert msgs[db.FOLLOWED][0] == "success"
+    assert len({text for _, text in msgs.values()}) == 4          # four different messages
+    assert "yourself" in msgs[db.SELF][1]
+    assert "already follow" in msgs[db.ALREADY_FOLLOWING][1]
+    assert "not found" in msgs[db.NOT_FOUND][1]
+
+
+def test_avatar_escapes_html():
+    assert "<b>" not in user_card.avatar_html({"name": "<b>x", "house": ""})
+
+
+def test_logged_out_page_stops(fake):
+    at = open_page("popular.py", me=None)
+    assert "Log in first" in page_text(at)
+
+
+# ---- UC-5 follow, from the All users page ----
+
+def test_follow_success_then_already_following(fake):
+    at = open_page("all_users.py")
+    click(at, "all_hodor_follow")
+    assert ("arya_stark", "hodor") in fake.follows
+    assert "You now follow Hodor." in page_text(at)
+    click(at, "all_hodor_follow")
+    assert "You already follow Hodor." in page_text(at)
+
+
+def test_follow_yourself_is_an_error(fake):
+    at = open_page("all_users.py")
+    before = set(fake.follows)
+    click(at, "all_arya_stark_follow")
+    assert "You can't follow yourself." in page_text(at)
+    assert fake.follows == before
+
+
+def test_follow_someone_deleted_since_the_page_loaded(fake, monkeypatch):
+    at = open_page("all_users.py")
+    # pretend Jon deleted his account after the list was drawn
+    monkeypatch.setattr(db, "follow", lambda me, them: db.NOT_FOUND)
+    click(at, "all_jon_snow_follow")
+    assert "User not found: @jon_snow." in page_text(at)
+
+
+# ---- UC-6 / UC-7 ----
+
+def test_following_and_followers_are_separate(fake):
+    at = open_page("connections.py")
+    assert [t.label for t in at.tabs] == ["Following (1)", "Followers (1)"]
+    # Sansa follows Arya but Arya doesn't follow her back, so Sansa gets a Follow button
+    assert "followers_sansa_stark_follow" in {b.key for b in at.button}
+    click(at, "followers_sansa_stark_follow")
+    assert "You follow each other" in page_text(at)
+
+
+def test_unfollow_removes_the_follow(fake):
+    at = open_page("connections.py")
+    click(at, "following_jon_snow_unfollow")
+    assert ("arya_stark", "jon_snow") not in fake.follows
+    assert "You unfollowed Jon Snow." in page_text(at)
+    assert at.tabs[0].label == "Following (0)"
+
+
+# ---- UC-8 ----
+
+def test_mutuals(fake):
+    at = open_page("mutuals.py", me="tyrion_lannister")
+    at.selectbox(key="mut_second").set_value("sansa_stark").run()
+    text = page_text(at)
+    assert "followed by both Tyrion Lannister and Sansa Stark" in text
+    assert "Jon Snow" in text and "Hodor" not in text
+
+
+def test_mutuals_none_in_common(fake):
+    at = open_page("mutuals.py")
+    at.selectbox(key="mut_second").set_value("emily_bennett").run()
+    assert "don't follow anyone in common" in page_text(at)
+
+
+def test_mutuals_same_person(fake):
+    at = open_page("mutuals.py")
+    at.selectbox(key="mut_second").set_value("arya_stark").run()
+    assert "Pick two different people." in page_text(at)
+
+
+# ---- UC-9 ----
+
+def test_suggestions_are_two_hops_and_skip_people_you_follow(fake):
+    at = open_page("suggestions.py")
+    text = page_text(at)
+    # Arya -> Jon -> Sansa / Hodor. Not Jon (already followed), not Arya herself.
+    assert "Sansa Stark" in text and "Hodor" in text
+    assert "followed by someone you follow" in text
+    assert "jon_snow_follow" not in {b.key for b in at.button}
+
+
+def test_no_suggestions_shows_popular_people(fake):
+    at = open_page("suggestions.py", me="emily_bennett")
+    assert "follow a few people first" in page_text(at)
+    assert any(b.key.startswith("start_") for b in at.button)
+
+
+# ---- UC-10 to UC-12 ----
+
+def test_all_users_includes_you(fake):
+    at = open_page("all_users.py")
+    text = page_text(at)
+    assert all(name in text for name, _ in PEOPLE.values())
+    assert "(you)" in text
+    assert f"of {len(PEOPLE)} users" in text
+
+
+def test_search_partial_match(fake):
+    at = open_page("search.py")
+    at.text_input(key="search_text").set_value("ary").run()
+    text = page_text(at)
+    assert "Arya Stark" in text and "Jon Snow" not in text
+
+
+def test_search_empty_and_no_match(fake):
+    at = open_page("search.py")
+    assert "Type part of a name" in page_text(at)
+    at.text_input(key="search_text").set_value("zzz").run()
+    assert 'No users match "zzz".' in page_text(at)
+
+
+def test_popular_is_ranked(fake):
+    at = open_page("popular.py")
+    notes = [c.value for c in at.caption if c.value.startswith("#")]
+    assert notes[0] == "#1 · 3 followers"                    # Jon: Arya, Tyrion, Sansa
+    counts = [int(re.search(r"· (\d+)", n).group(1)) for n in notes]
+    assert counts == sorted(counts, reverse=True)
+
+
+# ---- Encounters ----
+
+def test_encounters_show_reason(fake):
+    at = open_page("encounters.py")
+    assert "shared 12 scenes" in page_text(at)
