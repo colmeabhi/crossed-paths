@@ -8,7 +8,7 @@ Take the report screenshots of the UC-13 and network pages from the running app.
 Playwright comes from uvx, so it is not a project dependency. The script clicks through the
 sidebar like a person (opening a URL directly would start a new, logged-out session). Pass
 --user/--password once the login page works. Until then, add
-st.session_state.setdefault("username", "jon_snow") to app/Home.py temporarily (don't commit it).
+st.session_state.setdefault("username", "arya_stark") to app/Home.py temporarily (don't commit it).
 PNGs (2x) go to report/screenshots/, which git ignores.
 """
 
@@ -44,7 +44,7 @@ SHOTS = [
 
 
 LOGIN_HINT = ("The app shows the login page. Pass --user and --password, or until auth works add "
-              'st.session_state.setdefault("username", "jon_snow") to app/Home.py temporarily '
+              'st.session_state.setdefault("username", "arya_stark") to app/Home.py temporarily '
               "(don't commit it).")
 
 

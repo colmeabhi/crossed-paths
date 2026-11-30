@@ -123,6 +123,6 @@ uvx --with playwright python report/screenshots.py
 ```
 
 - Start the app first (`uv run streamlit run app/Home.py`), with Neo4j loaded.
-- Once the login page works, add `--user <username> --password <password>`. Until then, add `st.session_state.setdefault("username", "jon_snow")` to `app/Home.py` temporarily (don't commit it). The script says which one it needs if it finds the login page.
+- Once the login page works, add `--user <username> --password <password>`. Until then, add `st.session_state.setdefault("username", "arya_stark")` to `app/Home.py` temporarily (don't commit it). The script says which one it needs if it finds the login page.
 - The script picks people by exact username. If a step can't find its control or picks the wrong person, it stops and names the screenshot rather than saving a wrong one.
 - Playwright runs through `uvx`, so it isn't a project dependency.
