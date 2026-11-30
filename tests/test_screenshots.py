@@ -34,3 +34,9 @@ def test_option_pattern_matches_only_exact_username():
     pattern = screenshots.option_pattern("jon_snow")
     assert pattern.search("Jon Snow (@jon_snow)")
     assert not pattern.search("Baby Jon Snow (@baby_jon_snow)")
+
+
+def test_login_hint_explains_both_ways_in():
+    assert "--user and --password" in screenshots.LOGIN_HINT
+    assert 'st.session_state.setdefault("username", "jon_snow")' in screenshots.LOGIN_HINT
+    assert "don't commit" in screenshots.LOGIN_HINT

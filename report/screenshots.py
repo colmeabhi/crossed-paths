@@ -7,8 +7,8 @@ Take the report screenshots of the UC-13 and network pages from the running app.
 
 Playwright comes from uvx, so it is not a project dependency. The script clicks through the
 sidebar like a person (opening a URL directly would start a new, logged-out session). Pass
---user/--password once the login page works; until then the temporary
-st.session_state.setdefault("username", ...) line in Home.py logs you in.
+--user/--password once the login page works. Until then, add
+st.session_state.setdefault("username", "jon_snow") to app/Home.py temporarily (don't commit it).
 PNGs (2x) go to report/screenshots/, which git ignores.
 """
 
@@ -41,6 +41,11 @@ SHOTS = [
     {"name": "network_empty", "page": NETWORK,
      "steps": [("pick", "Whose network", "tyene_sand"), ("slider", "Season", 1, 1)]},
 ]
+
+
+LOGIN_HINT = ("The app shows the login page. Pass --user and --password, or until auth works add "
+              'st.session_state.setdefault("username", "jon_snow") to app/Home.py temporarily '
+              "(don't commit it).")
 
 
 def needs_login(page_text):
@@ -111,11 +116,18 @@ def main(argv=None):
         page.wait_for_timeout(2500)
         if needs_login(page.inner_text("body")):
             if not (args.user and args.password):
-                sys.exit("The app shows the login page: pass --user and --password.")
-            page.get_by_label("Username").fill(args.user)
-            page.get_by_label("Password").fill(args.password)
-            page.get_by_role("button", name="Log in").click()
-            page.locator('[data-testid="stSidebarNav"]').get_by_text(SEPARATION).wait_for()
+                sys.exit(LOGIN_HINT)
+            try:
+                page.get_by_label("Username", exact=True).fill(args.user)
+                page.get_by_label("Password", exact=True).fill(args.password)   # not the "Show password" toggle
+                button = page.get_by_role("button", name="Log in", exact=True)
+                if button.is_disabled():
+                    sys.exit("The Log in button is disabled (auth isn't wired up yet). " + LOGIN_HINT)
+                button.click()
+                page.locator('[data-testid="stSidebarNav"]').get_by_text(SEPARATION).wait_for()
+            except PlaywrightTimeout:
+                browser.close()
+                sys.exit("Login failed: check --user and --password.")
 
         for shot in SHOTS:
             try:
