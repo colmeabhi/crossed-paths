@@ -17,4 +17,4 @@ dev = ["pytest>=8.0"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["pipeline", "app"]
+pythonpath = ["pipeline", "app", "report"]
