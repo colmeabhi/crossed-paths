@@ -138,3 +138,23 @@ def test_changing_selection_hides_old_result(fake_db):
     at = run("hot_pie", "jon_snow")
     at.selectbox(key="sep_to").set_value("hodor").run()
     assert not at.metric and not at.warning
+
+
+def test_new_signup_missing_from_cached_list_is_still_from(fake_db, monkeypatch):
+    # The cached user list predates this sign-up; From must still be them, not a stranger.
+    monkeypatch.setattr(db, "get_user", lambda u: (
+        {"username": "new_user", "name": "New User", "house": "", "email": "", "bio": "",
+         "followers": 0, "following": 0} if u == "new_user" else fake_get_user(u)))
+    at = AppTest.from_file(PAGE)
+    at.session_state["username"] = "new_user"
+    at.run()
+    assert not at.exception
+    assert at.selectbox(key="sep_from").value == "new_user"
+    assert at.selectbox(key="sep_from").format_func("new_user") == "New User (@new_user)"
+
+
+def test_from_is_empty_when_no_logged_in_user(fake_db):
+    at = AppTest.from_file(PAGE)
+    at.run()
+    assert not at.exception
+    assert at.selectbox(key="sep_from").value is None     # never silently pick the first user

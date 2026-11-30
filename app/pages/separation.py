@@ -48,15 +48,20 @@ st.caption(f"The shortest chain of follows from one person to another, up to {db
 
 users = all_users()
 by_name = {u["username"]: u for u in users}
-usernames = list(by_name)
 me = st.session_state.get("username")
+if me and me not in by_name:
+    # Signed up after the cached list was built: add them so From still defaults to them.
+    profile = db.get_user(me)
+    if profile:
+        by_name[me] = {k: profile[k] for k in ("username", "name", "house")}
+usernames = list(by_name)
 
 if "sep_from" not in st.session_state and me in by_name:
     st.session_state["sep_from"] = me
 
 col1, col2 = st.columns(2)
 with col1:
-    src = st.selectbox("From", usernames, key="sep_from", format_func=lambda u: label(by_name[u]),
+    src = st.selectbox("From", usernames, key="sep_from", index=None, format_func=lambda u: label(by_name[u]),
                        placeholder="Type a name or username")
 with col2:
     dst = st.selectbox("To", usernames, key="sep_to", index=None, format_func=lambda u: label(by_name[u]),
