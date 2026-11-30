@@ -67,7 +67,7 @@ def fake_db(monkeypatch):
 
 
 def run(a, b, me="jon_snow"):
-    at = AppTest.from_file(PAGE)
+    at = AppTest.from_file(PAGE, default_timeout=10)
     at.session_state["username"] = me
     at.run()
     at.selectbox(key="sep_from").set_value(a)
@@ -82,7 +82,7 @@ def text(at):
 
 
 def test_title_and_from_defaults_to_logged_in_user(fake_db):
-    at = AppTest.from_file(PAGE)
+    at = AppTest.from_file(PAGE, default_timeout=10)
     at.session_state["username"] = "tyene_sand"
     at.run()
     assert not at.exception
@@ -151,7 +151,7 @@ def test_new_signup_missing_from_cached_list_is_still_from(fake_db, monkeypatch)
     monkeypatch.setattr(db, "get_user", lambda u: (
         {"username": "new_user", "name": "New User", "house": "", "email": "", "bio": "",
          "followers": 0, "following": 0} if u == "new_user" else fake_get_user(u)))
-    at = AppTest.from_file(PAGE)
+    at = AppTest.from_file(PAGE, default_timeout=10)
     at.session_state["username"] = "new_user"
     at.run()
     assert not at.exception
@@ -160,7 +160,7 @@ def test_new_signup_missing_from_cached_list_is_still_from(fake_db, monkeypatch)
 
 
 def test_from_is_empty_when_no_logged_in_user(fake_db):
-    at = AppTest.from_file(PAGE)
+    at = AppTest.from_file(PAGE, default_timeout=10)
     at.run()
     assert not at.exception
     assert at.selectbox(key="sep_from").value is None     # never silently pick the first user

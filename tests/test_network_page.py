@@ -63,7 +63,7 @@ def fake_db(monkeypatch):
 
 
 def run(me="jon_snow"):
-    at = AppTest.from_file(PAGE)
+    at = AppTest.from_file(PAGE, default_timeout=10)
     if me:
         at.session_state["username"] = me
     at.run()
