@@ -216,6 +216,38 @@ def test_scene_links_are_light_and_thin():
     assert _vis_edges(viz.network_html(big))[0]["width"] <= 3
 
 
+def test_scene_links_get_thicker_with_more_shared_scenes():
+    def width(count):
+        data = {"nodes": NETWORK["nodes"],
+                "edges": [{"source": "jon_snow", "target": "tormund", "type": "CO_PRESENT", "count": count}]}
+        return _vis_edges(viz.network_html(data))[0]["width"]
+    assert width(1) < width(15) < width(40)
+
+
+def _vis_nodes(html):
+    import json
+    return {n["id"]: n for n in json.loads(re.search(r"nodes = new vis\.DataSet\((.*?)\);", html, re.S).group(1))}
+
+
+def test_network_html_highlights_the_center_when_no_login_given(net_html):
+    nodes = _vis_nodes(net_html)
+    assert nodes["jon_snow"]["color"] == viz.ME_COLOR and nodes["jon_snow"]["borderWidth"] == 3
+    assert nodes["samwell_tarly"]["color"] == viz.HOUSE_COLORS["Tarly"]
+
+
+def test_network_html_highlights_the_logged_in_user_in_someone_elses_network():
+    nodes = _vis_nodes(viz.network_html(NETWORK, me="samwell_tarly"))
+    assert nodes["samwell_tarly"]["color"] == viz.ME_COLOR and nodes["samwell_tarly"]["borderWidth"] == 3
+    assert "(you)" in nodes["samwell_tarly"]["title"]
+    assert nodes["jon_snow"]["color"] == viz.HOUSE_COLORS["Stark"]      # whose network it is: house color,
+    assert nodes["jon_snow"]["size"] > nodes["samwell_tarly"]["size"]   # but still drawn largest
+
+
+def test_network_html_logged_in_user_not_in_graph():
+    nodes = _vis_nodes(viz.network_html(NETWORK, me="arya_stark"))
+    assert viz.ME_COLOR not in {n["color"] for n in nodes.values()}
+
+
 def _vis_options(html):
     import json
     return json.loads(re.search(r"var options = (.*?);\n", html, re.S).group(1))
@@ -242,6 +274,12 @@ def test_network_legend_html():
     for style in viz.EDGE_STYLES.values():
         assert style["color"] in legend
     assert "dashed" in legend
+    assert "You" not in legend and viz.ME_COLOR not in legend
+
+
+def test_network_legend_html_with_you():
+    legend = viz.network_legend_html(show_me=True)
+    assert "You" in legend and viz.ME_COLOR in legend
 
 
 @pytest.mark.parametrize("name", ['<img src=x data-href=1 onerror="document.body.dataset.pwned=1">', "Tyrion href Lannister"])

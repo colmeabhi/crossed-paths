@@ -50,8 +50,8 @@ def network_data(username, season, limit):
 
 
 @st.cache_data(ttl=60, show_spinner=False)
-def graph_html(shown):
-    return viz.network_html(shown, height="600px")
+def graph_html(shown, me):
+    return viz.network_html(shown, height="600px", me=me)
 
 
 if not who:
@@ -67,6 +67,7 @@ else:
             st.info(f"No links to show for {viz.md_escape(name)} in season {season} with these link types. "
                     "Try a later season or turn on more link types.")
         else:
-            st.html(viz.network_legend_html())
+            me_drawn = any(n["id"] == me for n in shown["nodes"])
+            st.html(viz.network_legend_html(show_me=me_drawn))
             st.caption(counts_line(shown))
-            st.iframe(graph_html(shown), height=620)
+            st.iframe(graph_html(shown, me), height=620)

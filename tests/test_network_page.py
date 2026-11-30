@@ -1,5 +1,6 @@
 """Network graph page (app/pages/network.py) driven with AppTest and a fake db. No Neo4j needed."""
 
+import json
 import os
 import re
 
@@ -168,3 +169,19 @@ def test_legend_above_graph(fake_db):
     at = run()
     types = [e.type for e in at.main]
     assert types.index("html") < types.index("iframe")
+
+
+def test_logged_in_user_highlighted_in_someone_elses_network(fake_db):
+    at = run(me="arya_stark")
+    at.selectbox(key="net_who").set_value("jon_snow").run()
+    html = srcdoc(at)
+    nodes = json.loads(re.search(r"nodes = new vis\.DataSet\((.*?)\);", html, re.S).group(1))
+    arya = next(n for n in nodes if n["id"] == "arya_stark")
+    assert arya["color"] == "#3b5bdb" and "(you)" in arya["title"]
+    assert any("You" in h.proto.body for h in at.get("html"))     # legend explains the blue node
+
+
+def test_legend_has_no_you_when_you_are_not_drawn(fake_db):
+    at = run(me="arya_stark")
+    at.selectbox(key="net_who").set_value("hodor").run()       # hodor's graph: hodor -> jon_snow only
+    assert not any("You" in h.proto.body for h in at.get("html"))

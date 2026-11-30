@@ -166,12 +166,14 @@ def filter_network(data, edge_types):
     return {"nodes": nodes, "edges": edges}
 
 
-def network_html(data, height="600px"):
+def network_html(data, height="600px", me=None):
     """db.get_network(...) output (optionally through filter_network) → standalone HTML.
 
     Show it with st.iframe(html, height=620). FOLLOWS = purple arrows, CO_PRESENT = faded blue
     lines (thicker = more shared scenes, max 3px), MENTIONED = orange dashed arrows.
-    Hover a node for name and house.
+    Hover a node for name and house. `me` is the logged-in username: that node is blue with a
+    thick border. Without `me`, the person whose network it is (isMe) gets that look. Whose
+    network it is (isMe) is always drawn largest.
     """
     from pyvis.network import Network   # imported here so pages that only need DOT stay light
 
@@ -181,13 +183,15 @@ def network_html(data, height="600px"):
     ids = set()
     for n in data.get("nodes", []):
         house = n.get("house", "")
-        tip = n["name"] + (f"\nHouse {house}" if house else "") + f"\n@{n['id']}"
+        is_you = n["id"] == me if me else n.get("isMe")
+        you = " (you)" if me and is_you else ""
+        tip = n["name"] + you + (f"\nHouse {house}" if house else "") + f"\n@{n['id']}"
         # pyvis switches to a template that injects titles as raw HTML (popup.innerHTML) when any
         # title contains "href". Names come from sign-ups, so break that word with a zero-width space.
         tip = tip.replace("href", "hre\u200bf")
-        color = ME_COLOR if n.get("isMe") else node_color(house, n.get("source"))
+        color = ME_COLOR if is_you else node_color(house, n.get("source"))
         net.add_node(n["id"], label=n["name"], title=tip, color=color, font=label_font,
-                     size=28 if n.get("isMe") else 16, borderWidth=3 if n.get("isMe") else 1)
+                     size=28 if n.get("isMe") else 16, borderWidth=3 if is_you else 1)
         ids.add(n["id"])
     for e in data.get("edges", []):
         if e["source"] not in ids or e["target"] not in ids:
@@ -203,9 +207,17 @@ def network_html(data, height="600px"):
     return net.generate_html(notebook=False)
 
 
-def network_legend_html():
-    """Static legend for the network graph's three link types (show with st.html)."""
+def network_legend_html(show_me=False):
+    """Static legend for the network graph's three link types (show with st.html).
+
+    show_me adds a "You" swatch for the logged-in user's node.
+    """
     items = []
+    if show_me:
+        items.append(
+            f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:18px">'
+            f'<span style="display:inline-block;width:14px;height:14px;border-radius:50%;'
+            f'background:{ME_COLOR}"></span><span style="color:#191919">You</span></span>')
     for edge_type, text in EDGE_LABELS.items():
         style = EDGE_STYLES[edge_type]
         line = "dashed" if style["dashes"] else "solid"
