@@ -119,11 +119,12 @@ Some pairs have more than one shortest chain of the same length (Hot Pie can als
 - Network: `network_default` (Jon Snow), `network_scenes_on`, and `network_empty` (Tyene Sand, season 1)
 
 ```bash
-uvx playwright install chromium          # once per machine
+uvx --with playwright python -m playwright install chromium   # once per machine
 uvx --with playwright python report/screenshots.py
 ```
 
-- Start the app first (`uv run streamlit run app/Home.py`), with Neo4j loaded.
+- Start the app first (`uv run python -m streamlit run app/Home.py`), with Neo4j loaded.
+- Both commands run through Python, so they work the same on Mac and Windows (see the README for why).
 - Once the login page works, add `--user <username> --password <password>`. Until then, add `st.session_state.setdefault("username", "arya_stark")` to `app/Home.py` temporarily (don't commit it). The script says which one it needs if it finds the login page.
 - The script picks people by exact username. If a step can't find its control or picks the wrong person, it stops and names the screenshot rather than saving a wrong one.
 - Playwright runs through `uvx`, so it isn't a project dependency.

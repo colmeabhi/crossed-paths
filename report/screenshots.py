@@ -1,8 +1,8 @@
 """
 Take the report screenshots of the UC-13 and network pages from the running app.
 
-    uv run streamlit run app/Home.py                                  # in one terminal
-    uvx playwright install chromium                                   # once per machine
+    uv run python -m streamlit run app/Home.py                        # in one terminal
+    uvx --with playwright python -m playwright install chromium       # once per machine
     uvx --with playwright python report/screenshots.py [--user U --password P]
 
 Playwright comes from uvx, so it is not a project dependency. The script clicks through the
