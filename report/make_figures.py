@@ -3,7 +3,7 @@ Build the report figures from data/csv into report/figures/ (PNG at 2x and SVG).
 
     uv run python report/make_figures.py [--out DIR]
 
-Path diagrams need Graphviz's `dot` program (macOS: brew install graphviz). Without it they are
+Path diagrams and the schema need Graphviz's `dot` program (macOS: brew install graphviz). Without it they are
 skipped and the charts are still written. Output is byte-identical across runs on one machine.
 """
 
@@ -119,17 +119,57 @@ def hops_from(out_dir, users, follows, start="jon_snow"):
     return _save(fig, out_dir, f"hops_from_{start}")
 
 
+def _render_dot(dot, name, out_dir, dot_cmd):
+    """DOT source -> <name>.png (2x) and <name>.svg via Graphviz. Raises FileNotFoundError without dot."""
+    written = []
+    for fmt, extra in (("png", ["-Gdpi=192"]), ("svg", [])):
+        out = os.path.join(out_dir, f"{name}.{fmt}")
+        subprocess.run([dot_cmd, f"-T{fmt}", *extra, "-o", out], input=dot.encode(), check=True)
+        written.append(f"{name}.{fmt}")
+    return written
+
+
 def path_diagrams(out_dir, users, follows, dot_cmd="dot"):
     written = []
     for chain in fd.EXAMPLE_CHAINS:
         fd.check_chain(follows, chain)                       # never draw a path that isn't real
         dot = viz.path_dot([{k: users[u][k] for k in ("username", "name", "house")} for u in chain])
-        name = f"path_{len(chain) - 1}_hops"
-        for fmt, extra in (("png", ["-Gdpi=192"]), ("svg", [])):
-            out = os.path.join(out_dir, f"{name}.{fmt}")
-            subprocess.run([dot_cmd, f"-T{fmt}", *extra, "-o", out], input=dot.encode(), check=True)
-            written.append(f"{name}.{fmt}")
+        written += _render_dot(dot, f"path_{len(chain) - 1}_hops", out_dir, dot_cmd)
     return written
+
+
+USER_PROPS = ["username (unique)", "name", "email", "bio", "passwordHash (bcrypt)", "house",
+              "source", "isCharacter"]
+NEUTRAL = "#666666"
+
+
+def _box(title, props):
+    rows = "".join(f'<TR><TD ALIGN="LEFT">{p}</TD></TR>' for p in props)
+    return (f'<<TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="5" COLOR="#bbbbbb">'
+            f'<TR><TD BGCOLOR="#eef3fb"><B>{title}</B></TD></TR>{rows}</TABLE>>')
+
+
+def schema_dot():
+    """Graph schema for report section B (from docs/data-model.md), as Graphviz DOT."""
+    s = viz.EDGE_STYLES
+    edges = [  # (from, to, label, color, style, arrowhead)
+        ("u1", "u2", "FOLLOWS {since | sinceSeason}", s["FOLLOWS"]["color"], "solid", "normal"),
+        ("u1", "u2", "MENTIONED {count}", s["MENTIONED"]["color"], "dashed", "normal"),
+        ("u1", "u2", "CO_PRESENT {count, firstSeason}", s["CO_PRESENT"]["color"], "solid", "none"),
+        ("u1", "u2", "FAMILY {type}", NEUTRAL, "solid", "normal"),
+        ("u1", "loc", "WAS_AT {count, firstSeason}", NEUTRAL, "solid", "normal"),
+    ]
+    lines = ["digraph schema {", "  rankdir=LR; nodesep=0.6; ranksep=1.6;",
+             '  node [shape=plaintext, fontname="Helvetica", fontsize=11];',
+             '  edge [fontname="Helvetica", fontsize=10, fontcolor="#191919", penwidth=1.6];',
+             f'  u1 [label={_box(":User", USER_PROPS)}];',
+             f'  u2 [label={_box(":User", ["(same properties)"])}];',
+             f'  loc [label={_box(":Location", ["name (unique)"])}];']
+    for a, b, label, color, style, head in edges:
+        lines.append(f'  {a} -> {b} [label="{viz.dot_escape(label)}", color="{color}", style={style}, '
+                     f'arrowhead={head}];')
+    lines.append("}")
+    return "\n".join(lines)
 
 
 def main(out_dir=FIGURES_DIR, dot_cmd="dot"):
@@ -142,8 +182,9 @@ def main(out_dir=FIGURES_DIR, dot_cmd="dot"):
     written += most_followed(out_dir, users, follows) + hops_from(out_dir, users, follows)
     try:
         written += path_diagrams(out_dir, users, follows, dot_cmd)
+        written += _render_dot(schema_dot(), "schema", out_dir, dot_cmd)
     except FileNotFoundError:
-        print("Skipping path diagrams: Graphviz 'dot' not found (macOS: brew install graphviz)")
+        print("Skipping path diagrams and schema: Graphviz 'dot' not found (macOS: brew install graphviz)")
     written.sort()
     for name in written:
         print(os.path.join(out_dir, name))

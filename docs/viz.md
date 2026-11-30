@@ -91,7 +91,7 @@ uv run python report/make_figures.py
 ```
 
 - Output goes to `report/figures/`, as PNG at 2x and SVG for every figure. Pass `--out DIR` to write somewhere else.
-- The three path diagrams need Graphviz (`brew install graphviz` on macOS). Without it, they're skipped with a message and the charts are still built.
+- The three path diagrams and the schema need Graphviz (`brew install graphviz` on macOS). Without it, they're skipped with a message and the charts are still built.
 - Rerunning on the same machine gives identical files, so they only change when the data changes. A different machine (another Graphviz version, fonts or Python) can produce small byte differences in the files, mostly the path diagrams, so regenerate the committed figures on one machine.
 - The numbers in the captions below are typed in by hand. Check them again if the data is regenerated.
 - The path diagrams use fixed example chains. If the data changes and a chain is no longer a real shortest path, the script stops and names the broken link instead of drawing a wrong figure.
@@ -102,6 +102,7 @@ uv run python report/make_figures.py
 | `dataset_relationships` | Relationships by type (11,535 in total). FOLLOWS includes 1,334 seeded and 2,881 synthetic follows. |
 | `most_followed` | The ten most-followed users (UC-12), with their house where known. |
 | `hops_from_jon_snow` | How many users Jon Snow can reach in 1 to 4 follows (UC-13). Only 88 of the other 1,026 users are within 4 hops, because follows are one-way and most characters follow no one. |
+| `schema` | Graph schema: User and Location nodes and the five relationship types with their key properties. CO_PRESENT has no direction; the others point from the user who follows, mentions, is family of, or was at. |
 | `path_2_hops` | UC-13 example: Hot Pie reaches Jon Snow in 2 hops, via Gendry. |
 | `path_3_hops` | UC-13 example: Jesse Perez, a synthetic user, reaches Olenna Tyrell in 3 hops. |
 | `path_4_hops` | UC-13 example at the 4-hop limit: Tyene Sand reaches Hodor through Jaime Lannister, Jon Snow and Bran Stark. |

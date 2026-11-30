@@ -14,6 +14,7 @@ SCRIPT = os.path.join(os.path.dirname(__file__), "..", "report", "make_figures.p
 
 CHARTS = ["dataset_nodes", "dataset_relationships", "hops_from_jon_snow", "most_followed"]
 PATHS = ["path_2_hops", "path_3_hops", "path_4_hops"]
+DOT_FIGURES = PATHS + ["schema"]            # everything that needs Graphviz
 needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz 'dot' not installed")
 
 
@@ -24,7 +25,7 @@ def files(names):
 @needs_dot
 def test_writes_all_figures(tmp_path):
     written = make_figures.main(tmp_path)
-    assert written == files(CHARTS + PATHS)
+    assert written == files(CHARTS + DOT_FIGURES)
     for name in written:
         data = (tmp_path / name).read_bytes()
         if name.endswith(".png"):
@@ -36,8 +37,8 @@ def test_writes_all_figures(tmp_path):
 def test_missing_dot_skips_paths_but_writes_charts(tmp_path, capsys):
     written = make_figures.main(tmp_path, dot_cmd="no-such-dot")
     assert written == files(CHARTS)
-    assert not list(tmp_path.glob("path_*"))
-    assert "Skipping path diagrams: Graphviz 'dot' not found (macOS: brew install graphviz)" in capsys.readouterr().out
+    assert not list(tmp_path.glob("path_*")) and not list(tmp_path.glob("schema.*"))
+    assert "Skipping path diagrams and schema: Graphviz 'dot' not found (macOS: brew install graphviz)" in capsys.readouterr().out
 
 
 def test_output_is_deterministic(tmp_path):
@@ -85,5 +86,12 @@ def test_cli_runs_from_other_cwd(tmp_path):
     written = sorted(p.name for p in out.iterdir())
     printed = [os.path.basename(line) for line in run.stdout.splitlines() if line.startswith(str(out))]
     assert printed == written
-    expected = CHARTS + (PATHS if shutil.which("dot") else [])
+    expected = CHARTS + (DOT_FIGURES if shutil.which("dot") else [])
     assert written == files(expected)
+
+
+def test_schema_dot_has_every_type_and_label():
+    dot = make_figures.schema_dot()
+    for text in ("FOLLOWS", "CO_PRESENT", "MENTIONED", "FAMILY", "WAS_AT", ":User", ":Location",
+                 "username (unique)", "passwordHash", "sinceSeason", "firstSeason"):
+        assert text in dot, text
