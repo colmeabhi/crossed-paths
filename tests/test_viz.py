@@ -282,6 +282,13 @@ def test_network_legend_html_with_you():
     assert "You" in legend and viz.ME_COLOR in legend
 
 
+def test_network_legend_text_follows_the_theme():
+    # st.html puts the legend on the page itself, so a fixed dark text color vanishes in dark mode
+    legend = viz.network_legend_html(show_me=True)
+    assert "#191919" not in legend
+    assert legend.count("color:inherit") == 4             # You, Follows, Mentions, Shared scenes
+
+
 @pytest.mark.parametrize("name", ['<img src=x data-href=1 onerror="document.body.dataset.pwned=1">', "Tyrion href Lannister"])
 def test_network_html_never_uses_raw_html_tooltips(name):
     # pyvis switches to a template that does popup.innerHTML = title when any title contains "href"

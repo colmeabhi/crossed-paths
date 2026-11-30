@@ -217,7 +217,7 @@ def network_legend_html(show_me=False):
         items.append(
             f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:18px">'
             f'<span style="display:inline-block;width:14px;height:14px;border-radius:50%;'
-            f'background:{ME_COLOR}"></span><span style="color:#191919">You</span></span>')
+            f'background:{ME_COLOR}"></span><span style="color:inherit">You</span></span>')
     for edge_type, text in EDGE_LABELS.items():
         style = EDGE_STYLES[edge_type]
         line = "dashed" if style["dashes"] else "solid"
@@ -226,5 +226,5 @@ def network_legend_html(show_me=False):
         items.append(
             f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:18px">'
             f'<span style="display:inline-block;width:28px;border-top:3px {line} {style["color"]}"></span>'
-            f'{arrow}<span style="color:#191919">{text}</span></span>')
+            f'{arrow}<span style="color:inherit">{text}</span></span>')
     return '<div style="font-size:14px;line-height:2">' + "".join(items) + "</div>"
