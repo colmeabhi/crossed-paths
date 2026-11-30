@@ -19,7 +19,7 @@ def swap():
 def show_result(a, b):
     missing = [u for u in dict.fromkeys((a, b)) if db.get_user(u) is None]
     if missing:
-        st.error("User not found: " + ", ".join(f"@{u}" for u in missing))
+        st.error("User not found: " + ", ".join(f"@{viz.md_escape(u)}" for u in missing))
         return
     result = db.get_path(a, b, max_hops=db.MAX_SEPARATION)
     if result is None:
@@ -32,7 +32,7 @@ def show_result(a, b):
         return
     st.metric("Degrees of separation", n)
     st.graphviz_chart(viz.path_dot(path))
-    st.write(" → ".join(u["name"] for u in path))
+    st.write(" → ".join(viz.md_escape(u["name"]) for u in path))
 
 
 st.title("Degrees of separation")
@@ -51,7 +51,7 @@ if st.button("Find path", type="primary", disabled=not (src and dst)):
     st.session_state[QUERY] = (src, dst)
 
 if src and dst and st.session_state.get(QUERY) == (src, dst):
-    st.subheader(f"{by_name[src]['name']} → {by_name[dst]['name']}")
+    st.subheader(f"{viz.md_escape(by_name[src]['name'])} → {viz.md_escape(by_name[dst]['name'])}")
     show_result(src, dst)
     if src != dst:
         st.button("Check the reverse direction", on_click=swap)

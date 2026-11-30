@@ -41,17 +41,32 @@ with col2:
                       help="Including the person whose network it is. Strongest connections first.")
 chosen = st.pills("Show", list(TYPE_BY_LABEL), selection_mode="multi", default=DEFAULT_TYPES, key="net_types")
 
-if who:
-    data = db.get_network(who, season=season, limit=limit - 1)     # get_network's limit counts neighbors only
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def network_data(username, season, limit):
+    """get_network, cached briefly so toggles and reruns don't re-query (new follows show within 60 s)."""
+    return db.get_network(username, season=season, limit=limit)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def graph_html(shown):
+    return viz.network_html(shown, height="600px")
+
+
+if not who:
+    st.info("Pick someone to see their network.")
+else:
+    data = network_data(who, season, limit - 1)     # get_network's limit counts neighbors only
     if not data["nodes"]:
-        st.error(f"User not found: @{who}")
+        st.error(f"User not found: @{viz.md_escape(who)}")
     else:
         shown = viz.filter_network(data, {TYPE_BY_LABEL[c] for c in chosen or []})
         if not shown["edges"]:
             name = users[who]["name"] if who in users else who
-            st.info(f"No links to show for {name} in season {season} with these link types. "
+            st.info(f"No links to show for {viz.md_escape(name)} in season {season} with these link types. "
                     "Try a later season or turn on more link types.")
         else:
-            st.iframe(viz.network_html(shown, height="600px"), height=620)
             st.html(viz.network_legend_html())
             st.caption(counts_line(shown))
+            st.iframe(graph_html(shown), height=620)

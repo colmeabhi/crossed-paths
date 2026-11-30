@@ -1,6 +1,7 @@
 """Network graph page (app/pages/network.py) driven with AppTest and a fake db. No Neo4j needed."""
 
 import os
+import re
 
 import pytest
 import streamlit as st
@@ -9,6 +10,11 @@ from streamlit.testing.v1 import AppTest
 import db
 
 PAGE = os.path.join(os.path.dirname(__file__), "..", "app", "pages", "network.py")
+
+
+def shown(markdown):
+    """What the browser displays for Markdown source: backslash escapes removed."""
+    return re.sub(r"\\(.)", r"\1", markdown)
 
 PEOPLE = {
     "jon_snow": ("Jon Snow", "Stark"), "samwell_tarly": ("Samwell Tarly", "Tarly"),
@@ -110,8 +116,9 @@ def test_no_links_shows_info(fake_db):
 def test_unknown_user_errors(fake_db, monkeypatch):
     at = run()
     monkeypatch.setattr(db, "get_network", lambda *a, **k: {"nodes": [], "edges": []})
-    at.run()                                                  # e.g. the account was deleted meanwhile
-    assert at.error[0].value == "User not found: @jon_snow"
+    st.cache_data.clear()                                     # a deleted account shows once the 60 s cache expires
+    at.run()
+    assert shown(at.error[0].value) == "User not found: @jon_snow"
     assert srcdoc(at) is None
 
 
@@ -135,3 +142,29 @@ def test_counts_caption(fake_db):
 def test_legend_shown(fake_db):
     at = run()
     assert any("Shared scenes" in h.proto.body for h in at.get("html"))
+
+
+def test_markdown_in_names_is_shown_literally(fake_db, monkeypatch):
+    monkeypatch.setitem(PEOPLE, "tyene_sand", ("![x](http://h/p.png)", ""))
+    at = run(me="tyene_sand")
+    assert "![x](" not in at.info[0].value
+    assert shown(at.info[0].value).startswith("No links to show for ![x](http://h/p.png) in season 8")
+
+
+def test_cleared_picker_prompts(fake_db):
+    at = run()
+    at.selectbox(key="net_who").set_value(None).run()
+    assert at.info[0].value == "Pick someone to see their network."
+    assert srcdoc(at) is None
+
+
+def test_network_data_cached(fake_db):
+    at = run()
+    at.run()
+    assert len(fake_db) == 1                                  # second run reused the cached get_network
+
+
+def test_legend_above_graph(fake_db):
+    at = run()
+    types = [e.type for e in at.main]
+    assert types.index("html") < types.index("iframe")

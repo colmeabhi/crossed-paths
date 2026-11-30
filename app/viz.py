@@ -9,6 +9,7 @@ and give back a DOT string, a DataFrame or an HTML string. No Cypher, no Streaml
 """
 
 import html
+import re
 
 import pandas as pd
 
@@ -61,6 +62,16 @@ def text_color(fill):
     """Black or white text, whichever reads better on `fill` (#rrggbb)."""
     r, g, b = (int(fill[i:i + 2], 16) for i in (1, 3, 5))
     return "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "#ffffff"
+
+
+# ---------------- text ----------------
+
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+\-.!|<>~$:])")
+
+
+def md_escape(text):
+    """Backslash-escape Markdown (and Streamlit's :color[] / $math$) so names show literally."""
+    return _MD_SPECIAL.sub(r"\\\1", str(text))
 
 
 # ---------------- Graphviz (DOT) ----------------

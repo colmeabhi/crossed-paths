@@ -251,3 +251,10 @@ def test_network_html_never_uses_raw_html_tooltips(name):
                       {"id": "y", "name": "Y", "house": "", "isMe": False}],
             "edges": [{"source": "x", "target": "y", "type": "FOLLOWS", "count": 1}]}
     assert "popup.innerHTML" not in viz.network_html(data)
+
+
+def test_md_escape():
+    out = viz.md_escape("![x](http://h/p.png) **b** :red[hi] $x$")
+    for raw in ("![", "](", "**", ":red[", "$x$"):
+        assert raw not in out, raw
+    assert viz.md_escape("Jon Snow") == "Jon Snow"

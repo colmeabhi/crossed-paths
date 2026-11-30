@@ -5,6 +5,7 @@ version of real directed follow paths from the loaded graph.
 """
 
 import os
+import re
 
 import pytest
 import streamlit as st
@@ -13,6 +14,11 @@ from streamlit.testing.v1 import AppTest
 import db
 
 PAGE = os.path.join(os.path.dirname(__file__), "..", "app", "pages", "separation.py")
+
+
+def shown(markdown):
+    """What the browser displays for Markdown source: backslash escapes removed."""
+    return re.sub(r"\\(.)", r"\1", markdown)
 
 NAMES = {
     "hot_pie": ("Hot Pie", ""), "gendry": ("Gendry", "Baratheon"), "jon_snow": ("Jon Snow", "Stark"),
@@ -130,7 +136,7 @@ def test_unknown_user_errors(fake_db, monkeypatch):
     at = run("hot_pie", "jon_snow")
     monkeypatch.setattr(db, "get_user", lambda u: None if u == "jon_snow" else fake_get_user(u))
     at.run()                                                 # e.g. the account was deleted meanwhile
-    assert "User not found: @jon_snow" in at.error[0].value
+    assert "User not found: @jon_snow" in shown(at.error[0].value)
     assert not at.metric and not at.warning
 
 
@@ -158,3 +164,12 @@ def test_from_is_empty_when_no_logged_in_user(fake_db):
     at.run()
     assert not at.exception
     assert at.selectbox(key="sep_from").value is None     # never silently pick the first user
+
+
+def test_markdown_in_names_is_shown_literally(fake_db, monkeypatch):
+    monkeypatch.setitem(NAMES, "evil", ("![x](http://h/p.png)", ""))
+    monkeypatch.setitem(PATHS, ("evil", "jon_snow"), ["evil", "gendry", "jon_snow"])
+    at = run("evil", "jon_snow")
+    source = at.subheader[0].value + " " + text(at)
+    assert "![x](" not in source                              # not an image in Markdown
+    assert "![x](http://h/p.png) → Gendry → Jon Snow" in shown(source)   # displayed literally
