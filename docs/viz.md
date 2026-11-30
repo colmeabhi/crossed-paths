@@ -62,7 +62,7 @@ Use `st.iframe`, not `st.components.v1.html`: Streamlit 1.67 prints a deprecatio
 
 - **Whose network:** the logged-in user by default; type to pick anyone else (handy for report screenshots).
 - **Season** (1 to 8, default 8): hides shared scenes and story follows that started later. Follows made in the app or by the synthetic data show at every season.
-- **People shown** (10 to 50, default 30): strongest connections first.
+- **People shown** (10 to 50, default 30): counts everyone drawn, including the person whose network it is; strongest connections first.
 - **Show:** Follows and Mentions are on at first. Shared scenes is off because for popular characters it turns the graph into a hairball. Turn it on to see who shared scenes.
 
 Below the graph: a legend and a count of people and links. When nothing is left to draw, the page says so instead of showing a lone dot.
@@ -74,9 +74,9 @@ Below the graph: a legend and a count of people and links. When nothing is left 
 | People | `HOUSE_COLORS` for the 14 houses in the data. Otherwise a `SOURCE_COLORS` fallback: `dataset` (character, no house), `synthetic` (Faker user), `app` (signed up). Otherwise gray. |
 | You, in the network | `ME_COLOR` (blue), drawn larger |
 | Network edges | `FOLLOWS` purple arrows, `CO_PRESENT` faded blue lines (thicker means more shared scenes, 3px at most), `MENTIONED` orange dashed arrows |
+| Text on a filled node | black or white, whichever reads better (`text_color`) |
 
 Shared scenes are faded (35% opacity) because there are far more of them than any other link. Jon Snow's season 8 network has 223 shared-scene links against 84 follows, and drawn at full strength they hide everything else.
-| Text on a filled node | black or white, whichever reads better (`text_color`) |
 
 Path and network nodes from `db.py` don't carry `source`, so characters without a house show in gray there.
 
