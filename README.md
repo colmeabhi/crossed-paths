@@ -17,7 +17,7 @@ cp .env.example .env                         # 2. set NEO4J_PASSWORD in .env
 uv run python pipeline/got_pipeline.py       # 4. build the CSVs in data/csv/
 docker compose up -d                         # 5. start Neo4j
 uv run python pipeline/load_db.py --reset    # 6. load the CSVs into Neo4j
-uv run pytest                                # 7. check everything (124 tests)
+uv run pytest                                # 7. check everything (125 tests)
 ```
 
 Steps 3–4 are optional: the CSVs are already committed, so you can go straight from step 2 to step 5.
