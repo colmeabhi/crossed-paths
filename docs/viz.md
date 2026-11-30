@@ -28,6 +28,7 @@ st.graphviz_chart(viz.path_dot(result["path"]))
 | extra | `network_legend_html()` | nothing | HTML legend for the three link types (`EDGE_LABELS`) | `st.html` |
 | – | `node_color(house="", source=None)` | any user dict | hex color: house color, else source color, else gray | anywhere |
 | – | `dot_escape(text)` | any label | text safe inside a quoted DOT string | your own DOT |
+| – | `md_escape(text)` | any name or username | text that shows literally in Markdown (`st.write`, `st.subheader`, `st.info`, `st.error`), including Streamlit's `:color[...]` and `$math$` | wrap every user-supplied name |
 
 ## Streamlit snippets
 
@@ -48,11 +49,11 @@ st.bar_chart(df, x="label", y="followers", horizontal=True, sort="-followers")
 # Network graph (see app/pages/network.py for the full page)
 data = db.get_network(me, season=st.slider("Season", 1, 8, 8))
 shown = viz.filter_network(data, {"FOLLOWS", "MENTIONED"})
-st.iframe(viz.network_html(shown, height="600px"), height=620)
 st.html(viz.network_legend_html())
+st.iframe(viz.network_html(shown, height="600px"), height=620)
 ```
 
-`network_html` inlines the vis.js library, so the page works offline. That makes the HTML large (about 700 KB), so build it once per rerun.
+`network_html` inlines the vis.js library, so the page works offline. That makes the HTML large (about 700 KB). The network page caches it, and the `get_network` result, for 60 seconds with `st.cache_data`, so toggles and reruns don't rebuild or re-query. A follow made on another page shows up in the graph within a minute.
 
 Use `st.iframe`, not `st.components.v1.html`: Streamlit 1.67 prints a deprecation warning for the old call. `st.iframe` exists in every Streamlit version this project allows (1.65 and up).
 
@@ -65,7 +66,7 @@ Use `st.iframe`, not `st.components.v1.html`: Streamlit 1.67 prints a deprecatio
 - **People shown** (10 to 50, default 30): counts everyone drawn, including the person whose network it is; strongest connections first.
 - **Show:** Follows and Mentions are on at first. Shared scenes is off because for popular characters it turns the graph into a hairball. Turn it on to see who shared scenes.
 
-Below the graph: a legend and a count of people and links. When nothing is left to draw, the page says so instead of showing a lone dot.
+Above the graph: a legend and a count of people and links. When nothing is left to draw, the page says so instead of showing a lone dot.
 
 ## Colors
 
@@ -122,6 +123,6 @@ uvx --with playwright python report/screenshots.py
 ```
 
 - Start the app first (`uv run streamlit run app/Home.py`), with Neo4j loaded.
-- Once the login page works, add `--user <username> --password <password>`. Until then, the temporary `setdefault` line in `Home.py` logs you in.
+- Once the login page works, add `--user <username> --password <password>`. Until then, add `st.session_state.setdefault("username", "jon_snow")` to `app/Home.py` temporarily (don't commit it). The script says which one it needs if it finds the login page.
 - The script picks people by exact username. If a step can't find its control or picks the wrong person, it stops and names the screenshot rather than saving a wrong one.
 - Playwright runs through `uvx`, so it isn't a project dependency.
