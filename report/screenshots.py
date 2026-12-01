@@ -1,14 +1,20 @@
 """
-Take the report screenshots of the UC-13 and network pages from the running app.
+Take the report screenshots (UC-5 to UC-13, the network and Crossed paths pages) from the running app.
 
     uv run python -m streamlit run app/Home.py                        # in one terminal
     uvx --with playwright python -m playwright install chromium       # once per machine
-    uvx --with playwright python report/screenshots.py [--user U --password P]
+    uvx --with playwright python report/screenshots.py [--user U --password P] [--as USER] [--only a,b]
 
 Playwright comes from uvx, so it is not a project dependency. The script clicks through the
 sidebar like a person (opening a URL directly would start a new, logged-out session). Pass
 --user/--password once the login page works. Until then, add
 st.session_state.setdefault("username", "arya_stark") to app/Home.py temporarily (don't commit it).
+
+Most shots are taken as arya_stark. uc09_no_suggestions needs someone who follows nobody, so it
+runs on its own: set the temporary line to that user and pass --as will.
+
+Some shots write to the database: uc05_follow_success follows Beric Dondarrion and uc06_unfollow
+unfollows him again, so a full run leaves the data the way it found it.
 PNGs (2x) go to report/screenshots/, which git ignores.
 """
 
@@ -20,10 +26,24 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(HERE, "screenshots")
 
+DEFAULT_USER = "arya_stark"      # who the shots are taken as, unless a shot says otherwise
+NO_FOLLOWS_USER = "will"         # follows nobody, so Suggestions shows its empty state
+
 SEPARATION, NETWORK = "Degrees of separation", "Network graph"
+CONNECTIONS, SUGGESTIONS, SEARCH = "Following and followers", "Suggestions", "Search users"
+POPULAR, MUTUALS, ALL_USERS, ENCOUNTERS = "Popular users", "Mutual connections", "All users", "Crossed paths"
+
+MAIN = '[data-testid="stMainBlockContainer"]'
+# a person card is a bordered st.container: a vertical block sitting right inside a layout wrapper
+CARD = '[data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"]'
+CROP_PAD = 12                    # px of space kept around cropped cards
 
 # Each step: ("pick", widget label, username) | ("click", button text) | ("toggle", pill text)
-#            | ("slider", label, value, minimum)
+#            | ("slider", label, value, minimum) | ("type", text box label, text)
+#            | ("follow", username) | ("unfollow", username)   (the button on that person's card)
+#            | ("tab", tab name) | ("page", number) (All users) | ("expect", text that must show)
+# Optional per shot: "user" (who must be logged in, default DEFAULT_USER) and
+# "cards": (first, last) to crop a long list to those cards (1-based; 1 keeps the page title).
 SHOTS = [
     {"name": "uc13_path_found", "page": SEPARATION,
      "steps": [("pick", "From", "tyene_sand"), ("pick", "To", "hodor"), ("click", "Find path")]},
@@ -40,6 +60,34 @@ SHOTS = [
      "steps": [("pick", "Whose network", "jon_snow"), ("toggle", "Shared scenes")]},
     {"name": "network_empty", "page": NETWORK,
      "steps": [("pick", "Whose network", "tyene_sand"), ("slider", "Season", 1, 1)]},
+
+    # UC-5 to UC-12. Keep this order: the follow and unfollow shots change the data in between.
+    {"name": "uc07_following", "page": CONNECTIONS, "steps": []},
+    {"name": "uc07_followers", "page": CONNECTIONS, "steps": [("tab", "Followers")], "cards": (1, 6)},
+    {"name": "uc09_suggestions", "page": SUGGESTIONS, "steps": [("expect", "Beric Dondarrion")]},
+    # followed from Search, not Suggestions: a followed person drops off Suggestions, message and all
+    {"name": "uc05_follow_success", "page": SEARCH,
+     "steps": [("type", "Name or username", "beric"), ("follow", "beric_dondarrion"),
+               ("expect", "You now follow Beric Dondarrion.")]},
+    {"name": "uc05_follow_already", "page": POPULAR,
+     "steps": [("follow", "jon_snow"), ("expect", "You already follow Jon Snow.")], "cards": (1, 4)},
+    {"name": "uc05_follow_self", "page": SEARCH,
+     "steps": [("type", "Name or username", "arya"), ("follow", "arya_stark"),
+               ("expect", "You can't follow yourself.")]},
+    {"name": "uc06_unfollow", "page": CONNECTIONS,
+     "steps": [("unfollow", "beric_dondarrion"), ("expect", "You unfollowed Beric Dondarrion.")]},
+    {"name": "uc08_mutuals", "page": MUTUALS,
+     "steps": [("pick", "First person", "arya_stark"), ("pick", "Second person", "jon_snow")]},
+    {"name": "uc10_all_users", "page": ALL_USERS, "steps": [], "cards": (1, 5)},
+    {"name": "uc10_all_users_you", "page": ALL_USERS,
+     "steps": [("page", 3), ("expect", "(you)")], "cards": (15, 20)},
+    {"name": "uc11_search", "page": SEARCH, "steps": [("type", "Name or username", "ary")], "cards": (1, 6)},
+    {"name": "uc11_search_none", "page": SEARCH,
+     "steps": [("type", "Name or username", "zzz"), ("expect", 'No users match "zzz".')]},
+    {"name": "uc12_popular", "page": POPULAR, "steps": []},
+    {"name": "encounters", "page": ENCOUNTERS, "steps": []},
+    {"name": "uc09_no_suggestions", "page": SUGGESTIONS, "user": NO_FOLLOWS_USER,
+     "steps": [("expect", "No suggestions yet.")]},
 ]
 
 
@@ -53,9 +101,34 @@ def needs_login(page_text):
     return "Log in" in page_text and SEPARATION not in page_text
 
 
+def shots_for(user, only=None):
+    """The shots to take while `user` is logged in, in SHOTS order. `only`: limit to these names."""
+    return [s for s in SHOTS if s.get("user", DEFAULT_USER) == user and (not only or s["name"] in only)]
+
+
 def option_pattern(username):
     """Matches only the picker option for exactly this username ("Name (@username)")."""
     return re.compile(rf"\(@{re.escape(username)}\)$")
+
+
+def handle_pattern(username):
+    """Matches the name line of exactly this person's card ("Name · @username · House X")."""
+    return re.compile(rf"@{re.escape(username)}(?: ·|$)")
+
+
+def tab_pattern(name):
+    """Matches a tab by its name, ignoring the count after it ("Following (7)")."""
+    return re.compile(rf"^{re.escape(name)}(?: \(|$)")
+
+
+def crop(main, first, last, from_top):
+    """Clip box (page pixels) for a list cut down to the cards from `first` to `last` (bounding boxes).
+
+    from_top keeps everything above the first card too (title, caption, controls).
+    """
+    bottom = last["y"] + last["height"] + CROP_PAD
+    top = main["y"] if from_top else first["y"] - CROP_PAD
+    return {"x": main["x"], "y": top, "width": main["width"], "height": bottom - top}
 
 
 def _widget(page, testid, label):
@@ -63,8 +136,16 @@ def _widget(page, testid, label):
     return page.locator(f'[data-testid="{testid}"]').filter(has_text=label).first
 
 
+def _card_button(page, username, button):
+    """The Follow or Unfollow button on this person's card (a visible card, so not one in a hidden tab)."""
+    name_line = page.locator('[data-testid="stMarkdown"]').filter(has_text=handle_pattern(username))
+    target = page.get_by_role("button", name=button, exact=True)
+    card = page.locator(MAIN).locator(CARD).filter(visible=True).filter(has=name_line).filter(has=target)
+    return card.first.get_by_role("button", name=button, exact=True)
+
+
 def _do(page, step):
-    """Do one step from SHOTS in the browser: pick a user, click a button, toggle a pill or move a slider."""
+    """Do one step from SHOTS in the browser."""
     kind = step[0]
     if kind == "pick":
         box = _widget(page, "stSelectbox", step[1])
@@ -75,9 +156,7 @@ def _do(page, step):
         # double check the box shows the right person before taking any screenshot
         if not option_pattern(step[2]).search(box.locator("input").input_value().strip()):
             raise RuntimeError(f"picked the wrong person for {step[1]}: wanted @{step[2]}")
-    elif kind == "click":
-        page.get_by_role("button", name=step[1], exact=True).click()
-    elif kind == "toggle":
+    elif kind in ("click", "toggle"):
         page.get_by_role("button", name=step[1], exact=True).click()
     elif kind == "slider":
         _, label, value, minimum = step
@@ -87,6 +166,25 @@ def _do(page, step):
         page.keyboard.press("Home")
         for _ in range(value - minimum):
             page.keyboard.press("ArrowRight")
+    elif kind == "type":
+        box = _widget(page, "stTextInput", step[1]).locator("input")
+        box.fill(step[2])
+        box.press("Enter")
+    elif kind in ("follow", "unfollow"):
+        _card_button(page, step[1], kind.capitalize()).click()
+    elif kind == "tab":
+        page.get_by_role("tab", name=tab_pattern(step[1])).click()
+    elif kind == "page":
+        box = _widget(page, "stNumberInput", "Page").locator("input")
+        box.fill(str(step[1]))
+        box.press("Enter")
+    elif kind == "expect":
+        # a check, not an action: stop rather than save a shot of the wrong state (or the wrong user)
+        for _ in range(10):
+            if step[1] in page.locator(MAIN).inner_text():
+                return
+            page.wait_for_timeout(500)
+        raise RuntimeError(f'expected "{step[1]}" on the page')
     page.wait_for_timeout(1200)                       # let Streamlit rerun
 
 
@@ -97,17 +195,50 @@ def _open_page(page, title):
     page.wait_for_timeout(800)
     nav.get_by_text(title, exact=True).click()
     page.get_by_role("heading", name=title).wait_for()
+    page.wait_for_timeout(800)
+
+
+def _save(page, shot, path):
+    """Screenshot the main area (not the sidebar), cropped to shot["cards"] when it has them."""
+    page.evaluate("document.activeElement && document.activeElement.blur()")   # no red focus ring
+    main = page.locator(MAIN)
+    if "cards" not in shot:
+        main.screenshot(path=path)
+        return
+    first, last = shot["cards"]
+    cards = main.locator(CARD).filter(visible=True)
+    if cards.count() < last:
+        raise RuntimeError(f"wanted cards {first} to {last} but the page has {cards.count()}")
+    if first > 1:
+        # center the middle card so the whole window, padding included, is inside the viewport
+        cards.nth((first + last) // 2 - 1).evaluate("e => e.scrollIntoView({block: 'center'})")
+        page.wait_for_timeout(300)
+    box = crop(main.bounding_box(), cards.nth(first - 1).bounding_box(), cards.nth(last - 1).bounding_box(),
+               from_top=first == 1)
+    page.screenshot(path=path, clip=box)
 
 
 def main(argv=None):
-    """Open the app in a headless Chromium, log in if needed, then take every shot in SHOTS."""
-    parser = argparse.ArgumentParser(description="Report screenshots of the UC-13 and network pages.")
+    """Open the app in a headless Chromium, log in if needed, then take every shot for that user."""
+    parser = argparse.ArgumentParser(description="Report screenshots of the app pages.")
     parser.add_argument("--url", default="http://localhost:8501")
     parser.add_argument("--user")
     parser.add_argument("--password")
+    parser.add_argument("--as", dest="as_user",
+                        help=f"who is logged in (default: --user, else {DEFAULT_USER}); "
+                             "only that user's shots are taken")
+    parser.add_argument("--only", help="comma-separated shot names to take (default: all of them)")
     parser.add_argument("--out", default=OUT_DIR)
     parser.add_argument("--chromium", help="path to a Chromium binary (optional)")
     args = parser.parse_args(argv)
+
+    only = [n.strip() for n in args.only.split(",")] if args.only else None
+    unknown = set(only or []) - {s["name"] for s in SHOTS}
+    if unknown:
+        sys.exit(f"No such shot: {', '.join(sorted(unknown))}")
+    shots = shots_for(args.as_user or args.user or DEFAULT_USER, only)
+    if not shots:
+        sys.exit("Nothing to take for that user. Shots and their users are listed in SHOTS.")
 
     # imported here, not at the top, so the tests can import this file without Playwright installed
     from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
@@ -136,7 +267,7 @@ def main(argv=None):
                 browser.close()
                 sys.exit("Login failed: check --user and --password.")
 
-        for shot in SHOTS:
+        for shot in shots:
             try:
                 _open_page(page, shot["page"])
                 for step in shot["steps"]:
@@ -144,8 +275,7 @@ def main(argv=None):
                 if shot["page"] == NETWORK and page.locator("iframe").count():
                     page.wait_for_timeout(7000)       # let the graph layout settle
                 path = os.path.join(args.out, shot["name"] + ".png")
-                # screenshot only the main area, not the sidebar
-                page.locator('[data-testid="stMainBlockContainer"]').screenshot(path=path)
+                _save(page, shot, path)
                 print(path)
             except PlaywrightTimeout as e:
                 browser.close()

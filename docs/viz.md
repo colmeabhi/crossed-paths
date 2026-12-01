@@ -113,18 +113,36 @@ Some pairs have more than one shortest chain of the same length (Hot Pie can als
 
 ## Report screenshots
 
-`report/screenshots.py` takes the report screenshots of the UC-13 and network pages from the running app, as 2x PNGs in `report/screenshots/` (git ignores that folder):
+`report/screenshots.py` takes the report screenshots from the running app, as 2x PNGs in `report/screenshots/` (git ignores that folder). Pass `--out DIR` to save them somewhere else.
 
-- UC-13: `uc13_path_found` (Tyene Sand to Hodor, 4), `uc13_no_path` (Emily Bennett to Bryan Gomez), `uc13_same_user`, and `uc13_reverse` (Tyrion Lannister to Allison Hill, then the reverse button)
-- Network: `network_default` (Jon Snow), `network_scenes_on`, and `network_empty` (Tyene Sand, season 1)
+| Shots | What they show |
+|---|---|
+| `uc13_path_found`, `uc13_no_path`, `uc13_same_user`, `uc13_reverse` | UC-13: Tyene Sand to Hodor (4), Emily Bennett to Bryan Gomez (none), Jon Snow to himself, Tyrion Lannister to Allison Hill and back |
+| `network_default`, `network_scenes_on`, `network_empty` | Network graph for Jon Snow, with shared scenes on, and Tyene Sand at season 1 |
+| `uc07_following`, `uc07_followers` | UC-7: Arya's two lists (Followers cropped to the first 6 cards) |
+| `uc09_suggestions` | UC-9: Arya's suggestions with the reason line under each |
+| `uc05_follow_success`, `uc05_follow_already`, `uc05_follow_self` | UC-5: follow Beric Dondarrion from Search, then the two error messages (Jon Snow on Popular, Arya on herself) |
+| `uc06_unfollow` | UC-6: unfollow Beric again from the Following tab |
+| `uc08_mutuals` | UC-8: Arya and Jon Snow |
+| `uc10_all_users`, `uc10_all_users_you` | UC-10: the top of page 1, and the end of page 3 where Arya's card says "(you)" |
+| `uc11_search`, `uc11_search_none` | UC-11: "ary" (partial match) and "zzz" (no match) |
+| `uc12_popular` | UC-12: the top 10 |
+| `encounters` | Crossed paths for Arya |
+| `uc09_no_suggestions` | UC-9 empty state, for `will`, who follows nobody (taken in a second run, see below) |
 
 ```bash
 uvx --with playwright python -m playwright install chromium   # once per machine
 uvx --with playwright python report/screenshots.py
 ```
 
-- Start the app first (`uv run python -m streamlit run app/Home.py`), with Neo4j loaded.
+- Start the app first, with Neo4j loaded: `uv run python -m streamlit run app/Home.py --client.toolbarMode viewer`. The flag hides the Deploy button so it doesn't end up in the shots.
 - Both commands run through Python, so they work the same on Mac and Windows (see the README for why).
 - Once the login page works, add `--user <username> --password <password>`. Until then, add `st.session_state.setdefault("username", "arya_stark")` to `app/Home.py` temporarily (don't commit it). The script says which one it needs if it finds the login page.
-- The script picks people by exact username. If a step can't find its control or picks the wrong person, it stops and names the screenshot rather than saving a wrong one.
-- Playwright runs through `uvx`, so it isn't a project dependency.
+- Each shot belongs to one logged-in user, and a run only takes that user's shots. `uc09_no_suggestions` needs someone who follows nobody, so change the temporary line to `"will"` and run again with `--as will`. With a real login, `--user` sets who the shots are for.
+- `--only uc05_follow_self,uc12_popular` retakes just those shots.
+- **The run writes to the database.** `uc05_follow_success` makes Arya follow Beric Dondarrion and `uc06_unfollow` removes that follow, so a full run ends where it started. If a run stops between the two, unfollow Beric on the Following page before running again (`uc09_suggestions` stops the run if Beric isn't suggested).
+- Beric is followed from Search, not Suggestions: following someone on Suggestions takes them off that list on the rerun, and their "You now follow" message goes with the card.
+- The script picks people by exact username and clicks the button on the card that shows that `@username`. Some shots also check for a message (like "You can't follow yourself."). If a step can't find its control, picks the wrong person or the message is missing, it stops and names the screenshot rather than saving a wrong one.
+- Long lists are cropped to a few whole cards (the `cards` setting in `SHOTS`) so each image fits on a report page.
+- None of the shots open the login or sign-up page, so no password box shows in any image.
+- Playwright runs through `uvx`, so it isn't a project dependency. `--chromium PATH` uses a Chromium you already have instead of the one Playwright downloads.
