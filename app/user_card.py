@@ -51,10 +51,13 @@ def follow_message(result, user):
     return kind, text.format(name=viz.md_escape(user["name"]), username=viz.md_escape(user["username"]))
 
 
-def _do_follow(me, user, key):
-    """Button callback. Runs before the page reruns, so lists drawn after it are already up to date."""
+def _do_follow(me, user, where):
+    """Button callback. Runs before the page reruns, so lists drawn after it are already up to date.
+
+    where: the card key to show the result under, or "top" (see card's message_at_top).
+    """
     kind, text = follow_message(db.follow(me, user["username"]), user)
-    st.session_state[MESSAGE] = (key, kind, text)
+    st.session_state[MESSAGE] = (where, kind, text)
 
 
 def _do_unfollow(me, user, key):
@@ -76,16 +79,20 @@ def _show_message(key):
 
 
 def show_page_message():
-    """Call near the top of a page that has Unfollow buttons."""
+    """Call near the top of a page whose cards can disappear after a click: one with Unfollow
+    buttons, or one that uses card(..., message_at_top=True)."""
     _show_message("top")
 
 
-def card(user, me, key, note=None, action="follow"):
+def card(user, me, key, note=None, action="follow", message_at_top=False):
     """Draw one person.
 
     user: a user summary {"username", "name", "house"} (extra keys are fine).
     me: the logged-in username. key: unique on the page, like "search_jon_snow".
     note: an optional extra line under the name. action: "follow", "unfollow" or None for no button.
+    message_at_top: show the Follow result at the top of the page instead of under this card. For
+    lists that leave out people you follow (Suggestions, Crossed paths): there the card is gone after
+    a successful follow, and its message would go with it. The page must call show_page_message().
     """
     with st.container(border=True):
         pic, info, button = st.columns([1, 6, 3], vertical_alignment="center")
@@ -102,7 +109,7 @@ def card(user, me, key, note=None, action="follow"):
         with button:
             if action == "follow":
                 st.button("Follow", key=f"{key}_follow", icon=FOLLOW, width="stretch",
-                          on_click=_do_follow, args=(me, user, key))
+                          on_click=_do_follow, args=(me, user, "top" if message_at_top else key))
             elif action == "unfollow":
                 st.button("Unfollow", key=f"{key}_unfollow", icon=UNFOLLOW, width="stretch",
                           on_click=_do_unfollow, args=(me, user, key))

@@ -9,6 +9,9 @@ st.title("Suggestions")
 st.caption("People followed by the people you follow. Each one shows why it's suggested.")
 
 me = user_card.require_login()
+# someone you just followed drops off this list (and a first follow replaces the starter list),
+# so "You now follow ..." shows up here instead of under their card
+user_card.show_page_message()
 suggested = db.get_recommendations(me)
 
 if not suggested:
@@ -16,7 +19,8 @@ if not suggested:
     st.info("No suggestions yet. Suggestions come from the people you follow, so follow a few people "
             "first. Here are some popular ones to start with:")
     for u in db.get_popular(5):
-        user_card.card(u, me, key=f"start_{u['username']}", note=f"{u['followers']:,} followers")
+        user_card.card(u, me, key=f"start_{u['username']}", note=f"{u['followers']:,} followers",
+                       message_at_top=True)
 else:
     for u in suggested:
-        user_card.card(u, me, key=f"suggest_{u['username']}", note=u["reason"])
+        user_card.card(u, me, key=f"suggest_{u['username']}", note=u["reason"], message_at_top=True)

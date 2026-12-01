@@ -66,10 +66,10 @@ SHOTS = [
     {"name": "uc07_following", "page": CONNECTIONS, "steps": []},
     {"name": "uc07_followers", "page": CONNECTIONS, "steps": [("tab", "Followers")], "cards": (1, 6)},
     {"name": "uc09_suggestions", "page": SUGGESTIONS, "steps": [("expect", "Beric Dondarrion")]},
-    # followed from Search, not Suggestions: a followed person drops off Suggestions, message and all
-    {"name": "uc05_follow_success", "page": SEARCH,
-     "steps": [("type", "Name or username", "beric"), ("follow", "beric_dondarrion"),
-               ("expect", "You now follow Beric Dondarrion.")]},
+    # Beric drops off Suggestions once followed; the message shows at the top of the page instead
+    {"name": "uc05_follow_success", "page": SUGGESTIONS,
+     "steps": [("follow", "beric_dondarrion"), ("expect", "You now follow Beric Dondarrion.")],
+     "cards": (1, 4)},
     {"name": "uc05_follow_already", "page": POPULAR,
      "steps": [("follow", "jon_snow"), ("expect", "You already follow Jon Snow.")], "cards": (1, 4)},
     {"name": "uc05_follow_self", "page": SEARCH,

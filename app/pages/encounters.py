@@ -10,9 +10,10 @@ st.caption("People you've been in scenes with or talked about, even if none of y
            "New accounts get regulars from their home region instead.")
 
 me = user_card.require_login()
+user_card.show_page_message()          # someone you just followed drops off this list, message and all
 people = db.get_encounter_suggestions(me)
 
 if not people:
     st.info("Nobody to show yet.")
 for u in people:
-    user_card.card(u, me, key=f"enc_{u['username']}", note=u.get("reason") or None)
+    user_card.card(u, me, key=f"enc_{u['username']}", note=u.get("reason") or None, message_at_top=True)

@@ -89,6 +89,9 @@ class FakeDb:
         return [{**summary(u), "followers": counts[u]} for u in ranked[:limit]]
 
     def get_encounter_suggestions(self, me, limit=10):
+        # like the real query, people you already follow drop off the list
+        if (me, "tyrion_lannister") in self.follows:
+            return []
         return [{**summary("tyrion_lannister"), "reason": "shared 12 scenes"}]
 
     def get_user(self, u):
@@ -244,6 +247,26 @@ def test_no_suggestions_shows_popular_people(fake):
     assert any(b.key.startswith("start_") for b in at.button)
 
 
+def test_follow_from_suggestions_shows_the_message(fake):
+    # a followed person drops off Suggestions on the rerun, so the message can't sit under their card
+    at = open_page("suggestions.py")
+    click(at, "suggest_hodor_follow")
+    assert ("arya_stark", "hodor") in fake.follows
+    assert "suggest_hodor_follow" not in {b.key for b in at.button}
+    assert "You now follow Hodor." in page_text(at)
+    at.run()
+    assert "You now follow Hodor." not in page_text(at)          # shown once, not on every rerun
+
+
+def test_follow_from_the_starter_list_shows_the_message(fake):
+    # Emily follows nobody; after her first follow she has suggestions and the starter list is gone
+    at = open_page("suggestions.py", me="emily_bennett")
+    click(at, "start_jon_snow_follow")
+    assert ("emily_bennett", "jon_snow") in fake.follows
+    assert "follow a few people first" not in page_text(at)
+    assert "You now follow Jon Snow." in page_text(at)
+
+
 # ---- UC-10 to UC-12 ----
 
 def test_all_users_includes_you(fake):
@@ -281,3 +304,10 @@ def test_popular_is_ranked(fake):
 def test_encounters_show_reason(fake):
     at = open_page("encounters.py")
     assert "shared 12 scenes" in page_text(at)
+
+
+def test_follow_from_crossed_paths_shows_the_message(fake):
+    at = open_page("encounters.py")
+    click(at, "enc_tyrion_lannister_follow")
+    assert ("arya_stark", "tyrion_lannister") in fake.follows
+    assert "You now follow Tyrion Lannister." in page_text(at)
