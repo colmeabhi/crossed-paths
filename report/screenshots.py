@@ -36,7 +36,8 @@ POPULAR, MUTUALS, ALL_USERS, ENCOUNTERS = "Popular users", "Mutual connections",
 MAIN = '[data-testid="stMainBlockContainer"]'
 # a person card is a bordered st.container: a vertical block sitting right inside a layout wrapper
 CARD = '[data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"]'
-CROP_PAD = 12                    # px of space kept around cropped cards
+STATUS = '[data-testid="stStatusWidget"]'
+CROP_PAD = 12                   # px of space kept around cropped cards
 
 # Each step: ("pick", widget label, username) | ("click", button text) | ("toggle", pill text)
 #            | ("slider", label, value, minimum) | ("type", text box label, text)
@@ -272,8 +273,14 @@ def main(argv=None):
                 _open_page(page, shot["page"])
                 for step in shot["steps"]:
                     _do(page, step)
-                if shot["page"] == NETWORK and page.locator("iframe").count():
-                    page.wait_for_timeout(7000)       # let the graph layout settle
+                if shot["page"] == NETWORK:
+                    # building the graph can take a while on a cold cache: wait for it, or for the
+                    # "No links" message, before checking whether there is a graph to settle
+                    page.locator('iframe, [data-testid^="stAlert"]').first.wait_for(timeout=60000)
+                    if page.locator("iframe").count():
+                        page.wait_for_timeout(7000)   # let the graph layout settle
+                # the "Running... Stop" corner widget shows while a slow rerun is still going
+                page.wait_for_function(f"() => !document.querySelector('{STATUS}')", timeout=60000)
                 path = os.path.join(args.out, shot["name"] + ".png")
                 _save(page, shot, path)
                 print(path)
