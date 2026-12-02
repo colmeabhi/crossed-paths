@@ -124,11 +124,18 @@ def test_unknown_user_errors(fake_db, monkeypatch):
 
 
 def test_network_defaults_to_new_signup(fake_db, monkeypatch):
+    # a new sign-up isn't in the cached picker list yet and has no links, only their own node
     monkeypatch.setattr(db, "get_user", lambda u: (
         {"username": "new_user", "name": "New User", "house": "", "email": "", "bio": ""}
         if u == "new_user" else {**summary(u), "email": "", "bio": ""}))
+    real_get_network = db.get_network
+    monkeypatch.setattr(db, "get_network", lambda username, *a, **k: (
+        {"nodes": [{"id": "new_user", "name": "New User", "house": "", "isMe": True}], "edges": []}
+        if username == "new_user" else real_get_network(username, *a, **k)))
     at = run(me="new_user")
     assert at.selectbox(key="net_who").value == "new_user"
+    assert not at.error
+    assert at.info[0].value.startswith("No links to show for New User")
 
 
 def test_counts_caption(fake_db):

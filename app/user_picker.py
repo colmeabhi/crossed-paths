@@ -5,9 +5,10 @@ import streamlit as st
 import db
 
 
-@st.cache_data(ttl=300, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False)
 def all_users():
-    """Every user summary, cached for 5 minutes (there are 1,000+)."""
+    """Every user summary, cached for a minute (there are 1,000+), so a new sign-up can be picked
+    within a minute."""
     return db.get_all_users()
 
 

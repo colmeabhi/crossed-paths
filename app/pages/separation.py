@@ -18,24 +18,28 @@ def swap():
 
 
 def show_result(a, b):
-    """Look up the path from a to b and show it, or explain why there isn't one."""
+    """Look up the path from a to b and show it, or explain why there isn't one.
+
+    Returns False when either user no longer exists, so there is no reverse direction to offer.
+    """
     # check both users still exist first (the picker list is cached, so someone could be gone)
     missing = [u for u in dict.fromkeys((a, b)) if db.get_user(u) is None]
     if missing:
         st.error("User not found: " + ", ".join(f"@{viz.md_escape(u)}" for u in missing))
-        return
+        return False
     result = db.get_path(a, b, max_hops=db.MAX_SEPARATION)
     if result is None:
         st.warning(f"No connection found within {db.MAX_SEPARATION} hops.")
-        return
+        return True
     path, n = result["path"], result["degrees"]
     if n == 0:
         st.metric("Degrees of separation", 0)
         st.info("That's the same person: 0 degrees.")
-        return
+        return True
     st.metric("Degrees of separation", n)
     st.graphviz_chart(viz.path_dot(path))                   # drawn in the browser, no Graphviz install needed
     st.write(" → ".join(viz.md_escape(u["name"]) for u in path))   # same chain as text
+    return True
 
 
 st.title("Degrees of separation")
@@ -57,8 +61,8 @@ if st.button("Find path", type="primary", disabled=not (src and dst)):
 # until Find path is clicked again.
 if src and dst and st.session_state.get(QUERY) == (src, dst):
     st.subheader(f"{viz.md_escape(by_name[src]['name'])} → {viz.md_escape(by_name[dst]['name'])}")
-    show_result(src, dst)
-    if src != dst:
+    found = show_result(src, dst)
+    if found and src != dst:
         st.button("Check the reverse direction", on_click=swap)
         st.caption("Follows are one-way: A following B doesn't mean B follows A, "
                    "so the path back can be longer or missing.")

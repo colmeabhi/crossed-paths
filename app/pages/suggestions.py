@@ -27,10 +27,12 @@ if not suggested:
         st.info("No suggestions yet. Suggestions come from the people you follow, so follow a few people "
                 "first.")
         st.page_link(popular_link, label="See all popular users")
-        st.caption("Or start with one of these:")
-        for u in db.get_popular(5):
-            user_card.card(u, me, key=f"start_{u['username']}", note=f"{u['followers']:,} followers",
-                           message_at_top=True)
+        starters = db.get_popular(5)
+        if starters:                                  # an empty database has nobody to start with
+            st.caption("Or start with one of these:")
+        for u in starters:
+            followers = f"{u['followers']:,} follower{'' if u['followers'] == 1 else 's'}"
+            user_card.card(u, me, key=f"start_{u['username']}", note=followers, message_at_top=True)
 else:
     for u in suggested:
         user_card.card(u, me, key=f"suggest_{u['username']}", note=u["reason"], message_at_top=True)

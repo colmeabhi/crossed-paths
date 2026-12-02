@@ -170,8 +170,11 @@ def test_each_follow_result_has_its_own_message():
     assert "not found" in msgs[db.NOT_FOUND][1]
 
 
-def test_avatar_escapes_html():
-    assert "<b>" not in user_card.avatar_html({"name": "<b>x", "house": ""})
+def test_avatar_escapes_html(monkeypatch):
+    # initials() only returns letters and digits, so force markup through to check avatar_html escapes it
+    monkeypatch.setattr(user_card, "initials", lambda name: "<b>")
+    html = user_card.avatar_html({"name": "x", "house": ""})
+    assert "<b>" not in html and "&lt;b&gt;" in html
 
 
 def test_logged_out_page_stops(fake):
@@ -282,6 +285,23 @@ def test_no_suggestions_while_following_people(fake):
     assert page_links(at) == [("See all popular users", "popular")]
 
 
+def test_starter_list_says_1_follower(fake):
+    # Hodor has two followers to start with; drop one so the starter list has a 1-follower card
+    fake.follows.discard(("jon_snow", "hodor"))
+    at = open_page("suggestions.py", me="emily_bennett")
+    captions = [re.sub(r"\\(.)", r"\1", c.value) for c in at.caption]
+    assert "1 follower" in captions and "1 followers" not in captions
+    assert "3 followers" in captions                              # Jon still says "followers"
+
+
+def test_starter_list_hidden_when_nobody_is_popular(fake):
+    fake.follows.clear()                                          # a fresh database: no follows at all
+    at = open_page("suggestions.py", me="emily_bennett")
+    assert "follow a few people first" in page_text(at)
+    assert "Or start with one of these:" not in page_text(at)
+    assert not any(b.key.startswith("start_") for b in at.button)
+
+
 def test_reason_line_markdown_is_shown_literally(fake, monkeypatch):
     # reasons include names from sign-ups ("followed by ..."), so Markdown in them must not render
     evil = "followed by ![x](http://h/p.png)"
@@ -349,6 +369,24 @@ def test_popular_is_ranked(fake):
     assert notes[0] == "#1 · 3 followers"                    # Jon: Arya, Tyrion, Sansa
     counts = [int(re.search(r"· (\d+)", n).group(1)) for n in notes]
     assert counts == sorted(counts, reverse=True)
+
+
+def test_popular_empty(fake):
+    fake.follows.clear()                                      # nobody follows anyone yet
+    at = open_page("popular.py")
+    assert "No popular users yet." in page_text(at)
+    assert not any(b.key.startswith("popular_") for b in at.button)
+
+
+def test_search_asks_for_the_shown_limit(fake, monkeypatch):
+    # the "first 50" caption compares against the same LIMIT the page asks db.search_users for
+    asked = []
+    monkeypatch.setattr(db, "search_users", lambda text, limit=50: asked.append(limit) or
+                        [summary("hodor")] * limit)
+    at = open_page("search.py")
+    at.text_input(key="search_text").set_value("o").run()
+    assert asked == [50]
+    assert "Showing the first 50 matches" in page_text(at)
 
 
 # ---- Encounters ----

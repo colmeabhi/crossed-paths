@@ -138,6 +138,9 @@ def test_unknown_user_errors(fake_db, monkeypatch):
     at.run()                                                 # e.g. the account was deleted meanwhile
     assert "User not found: @jon_snow" in shown(at.error[0].value)
     assert not at.metric and not at.warning
+    # there's nothing to reverse, so no reverse button or one-way note under the error
+    assert "Check the reverse direction" not in [b.label for b in at.button]
+    assert not any("Follows are one-way" in c.value for c in at.caption)
 
 
 def test_changing_selection_hides_old_result(fake_db):
