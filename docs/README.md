@@ -27,7 +27,7 @@ For running the project, see the [root README](../README.md).
 | Nodes | 1,053 (1,027 users + 26 locations); course minimum 1,000 |
 | Relationships | 11,535 across 5 types; course minimum 5,000 · `CO_PRESENT`, `WAS_AT`, `MENTIONED`, `FOLLOWS`, `FAMILY` |
 | Stack | Python · Neo4j 5 · Streamlit · uv · Docker / AuraDB |
-| Tests | 152 (15 on pipeline output, 26 on the live database grouped by use case, 111 on visualizations, pages and report figures) |
+| Tests | 171 (15 on pipeline output, 26 on the live database grouped by use case, 130 on visualizations, pages and report figures) |
 
 ## Who owns what
 
