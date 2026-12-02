@@ -88,7 +88,7 @@ SHOTS = [
     {"name": "uc12_popular", "page": POPULAR, "steps": []},
     {"name": "encounters", "page": ENCOUNTERS, "steps": []},
     {"name": "uc09_no_suggestions", "page": SUGGESTIONS, "user": NO_FOLLOWS_USER,
-     "steps": [("expect", "No suggestions yet.")]},
+     "steps": [("expect", "No suggestions yet."), ("expect", "See all popular users")]},
 ]
 
 

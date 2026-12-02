@@ -4,6 +4,7 @@ import streamlit as st
 
 import db
 import user_card
+from navigation import get_pages
 
 st.title("Suggestions")
 st.caption("People followed by the people you follow. Each one shows why it's suggested.")
@@ -17,7 +18,10 @@ suggested = db.get_recommendations(me)
 if not suggested:
     # suggestions come from who you follow, so someone who follows nobody gets none
     st.info("No suggestions yet. Suggestions come from the people you follow, so follow a few people "
-            "first. Here are some popular ones to start with:")
+            "first.")
+    # the Page from navigation gives the link the same icon as the menu entry
+    st.page_link(get_pages()["popular"], label="See all popular users")
+    st.caption("Or start with one of these:")
     for u in db.get_popular(5):
         user_card.card(u, me, key=f"start_{u['username']}", note=f"{u['followers']:,} followers",
                        message_at_top=True)

@@ -14,7 +14,9 @@ from streamlit.testing.v1 import AppTest
 import db
 import user_card
 
-PAGES = os.path.join(os.path.dirname(__file__), "..", "app", "pages")
+APP = os.path.join(os.path.dirname(__file__), "..", "app")
+HOME = os.path.join(APP, "Home.py")
+PAGES = os.path.join(APP, "pages")
 
 PEOPLE = {
     "arya_stark": ("Arya Stark", "Stark"), "jon_snow": ("Jon Snow", "Stark"),
@@ -111,12 +113,27 @@ def fake(monkeypatch):
 
 
 def open_page(name, me="arya_stark"):
-    at = AppTest.from_file(os.path.join(PAGES, name), default_timeout=10)
+    """Run a page the way the app does: Home.py first, then switch to the page.
+
+    Home.py registers the pages with st.navigation, and st.page_link only accepts registered
+    pages. Logged out, Home.py registers only login and signup, so the page file runs on its own.
+    """
     if me:
+        at = AppTest.from_file(HOME, default_timeout=10)
         at.session_state["username"] = me
+        at.run()
+        assert not at.exception, at.exception
+        at.switch_page(f"pages/{name}")
+    else:
+        at = AppTest.from_file(os.path.join(PAGES, name), default_timeout=10)
     at.run()
     assert not at.exception, at.exception
     return at
+
+
+def page_links(at):
+    """(label, url path) for each st.page_link on the page."""
+    return [(link.proto.label, link.proto.page) for link in at.get("page_link")]
 
 
 def page_text(at):
@@ -245,6 +262,17 @@ def test_no_suggestions_shows_popular_people(fake):
     at = open_page("suggestions.py", me="emily_bennett")
     assert "follow a few people first" in page_text(at)
     assert any(b.key.startswith("start_") for b in at.button)
+
+
+def test_no_suggestions_links_to_popular(fake):
+    # the spec asks for a link to Popular in the empty state
+    at = open_page("suggestions.py", me="emily_bennett")
+    assert page_links(at) == [("See all popular users", "popular")]
+
+
+def test_suggestions_have_no_popular_link(fake):
+    at = open_page("suggestions.py")
+    assert page_links(at) == []
 
 
 def test_follow_from_suggestions_shows_the_message(fake):
