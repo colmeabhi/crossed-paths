@@ -117,7 +117,7 @@ Some pairs have more than one shortest chain of the same length (Hot Pie can als
 | `uc05_follow_success`, `uc05_follow_already`, `uc05_follow_self` | UC-5: follow Beric Dondarrion from Suggestions, then the two error messages (Jon Snow on Popular, Arya on herself) |
 | `uc06_unfollow` | UC-6: unfollow Beric again from the Following tab |
 | `uc08_mutuals` | UC-8: Arya and Jon Snow |
-| `uc10_all_users`, `uc10_all_users_you` | UC-10: the top of page 1, and the end of page 3 where Arya's card says "(you)" |
+| `uc10_all_users`, `uc10_all_users_you` | UC-10: the top of page 1, and the page where Arya's card says "(you)" (the script steps through pages until it finds her), cropped to end at her card |
 | `uc11_search`, `uc11_search_none` | UC-11: "ary" (partial match) and "zzz" (no match) |
 | `uc12_popular` | UC-12: the top 10 |
 | `encounters` | Crossed paths for Arya |

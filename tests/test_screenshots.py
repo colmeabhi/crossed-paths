@@ -6,7 +6,8 @@ import screenshots
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
-STEP_KINDS = {"pick", "click", "toggle", "slider", "type", "follow", "unfollow", "tab", "page", "expect"}
+STEP_KINDS = {"pick", "click", "toggle", "slider", "type", "follow", "unfollow", "tab", "page", "find_page",
+              "expect"}
 
 
 def _steps(kind):
@@ -59,6 +60,9 @@ def test_error_shots_check_their_message():
         "uc06_unfollow": "You unfollowed Beric Dondarrion.",
         "uc11_search_none": 'No users match "zzz".',
         "uc09_no_suggestions": "No suggestions yet.",
+        "network_empty": "No links to show for Tyene Sand",
+        "uc13_no_path": "No connection found within 4 hops.",
+        "uc13_same_user": "That's the same person: 0 degrees.",
     }
     shots = {s["name"]: s for s in screenshots.SHOTS}
     for name, text in expected.items():
@@ -111,9 +115,31 @@ def test_crop_window_starts_at_the_first_card():
 
 def test_long_lists_are_capped():
     shots = {s["name"]: s for s in screenshots.SHOTS}
-    for name in ("uc07_followers", "uc10_all_users", "uc10_all_users_you", "uc11_search"):
+    for name in ("uc07_followers", "uc10_all_users", "uc11_search"):
         first, last = shots[name]["cards"]
         assert 1 <= first <= last and last - first < 8, name
+    text, n = shots["uc10_all_users_you"]["cards_up_to"]
+    assert text == "(you)" and 1 <= n < 8
+
+
+def test_every_shot_checks_what_it_shows():
+    # a shot with no expect step could save an error banner without anyone noticing
+    for shot in screenshots.SHOTS:
+        if shot["page"] in ("Degrees of separation", "Mutual connections") or shot["name"] == "network_empty":
+            assert any(s[0] == "expect" for s in shot["steps"]), shot["name"]
+
+
+def test_all_users_you_finds_its_page():
+    # sign-ups that sort before Arya move her to a later page, so the shot can't name a page number
+    shot = next(s for s in screenshots.SHOTS if s["name"] == "uc10_all_users_you")
+    assert ("find_page", "(you)") in shot["steps"]
+    assert not any(s[0] == "page" for s in shot["steps"])
+
+
+def test_window_up_to_ends_at_the_card():
+    assert screenshots.window_up_to(20, 6) == (15, 20)
+    assert screenshots.window_up_to(1, 6) == (1, 1)          # first card on a page: title plus that card
+    assert screenshots.window_up_to(4, 6) == (1, 4)
 
 
 def test_login_step_skipped_when_already_logged_in():
