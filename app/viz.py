@@ -11,7 +11,6 @@ Pages call these with whatever db.py gave them and just display the result. Keep
 code here means it can be tested without Neo4j or a running app (see tests/test_viz.py).
 """
 
-import html
 import re
 
 import pandas as pd
@@ -36,13 +35,7 @@ HOUSE_COLORS = {
     "Tarly": "#7d3c98",
 }
 
-# Fallback when there's no house, by user `source` (see pipeline/load_db.py).
-SOURCE_COLORS = {
-    "dataset": "#b2babb",     # a character with no known house
-    "synthetic": "#a9cce3",   # Faker-generated user
-    "app": "#a3e4d7",         # someone who signed up in the app
-}
-DEFAULT_COLOR = "#d5d8dc"   # no house and no known source
+DEFAULT_COLOR = "#d5d8dc"   # anyone without a house
 ME_COLOR = "#3b5bdb"        # the logged-in user on the network graph
 
 # How each relationship type is drawn on the network graph (and in its legend)
@@ -55,11 +48,9 @@ EDGE_LABELS = {"FOLLOWS": "Follows", "MENTIONED": "Mentions", "CO_PRESENT": "Sha
 SCENE_OPACITY = 0.35    # shared scenes are the most numerous links; fade them so follows stay readable
 
 
-def node_color(house="", source=None):
-    """House color, else a color for the user's source, else neutral gray."""
-    if house in HOUSE_COLORS:
-        return HOUSE_COLORS[house]
-    return SOURCE_COLORS.get(source, DEFAULT_COLOR)
+def node_color(house=""):
+    """House color, else neutral gray."""
+    return HOUSE_COLORS.get(house, DEFAULT_COLOR)
 
 
 def text_color(fill):
@@ -92,7 +83,7 @@ def dot_escape(text):
 def _dot_node(node_id, user, shape="box"):
     """One person as a DOT node line: filled with their house color, name as the label and
     @username (plus house) as the hover tooltip."""
-    fill = node_color(user.get("house", ""), user.get("source"))
+    fill = node_color(user.get("house", ""))
     label = dot_escape(user.get("name") or user.get("username", ""))
     house = user.get("house", "")
     tip = dot_escape(f"@{user.get('username', '')}" + (f" · House {house}" if house else ""))
@@ -208,7 +199,7 @@ def network_html(data, height="600px", me=None):
         # pyvis switches to a template that injects titles as raw HTML (popup.innerHTML) when any
         # title contains "href". Names come from sign-ups, so break that word with a zero-width space.
         tip = tip.replace("href", "hre\u200bf")
-        color = ME_COLOR if is_you else node_color(house, n.get("source"))
+        color = ME_COLOR if is_you else node_color(house)
         net.add_node(n["id"], label=n["name"], title=tip, color=color, font=label_font,
                      size=28 if n.get("isMe") else 16, borderWidth=3 if is_you else 1)
         ids.add(n["id"])

@@ -26,7 +26,7 @@ st.graphviz_chart(viz.path_dot(result["path"]))
 | extra | `filter_network(data, edge_types)` | `db.get_network(...)` | the same shape, keeping only the chosen link types and dropping people left with no link (never you) | pass to `network_html` |
 | extra | `network_html(data, height="600px", me=None)` | `db.get_network(...)`, usually through `filter_network`; `me` is the logged-in username | standalone pyvis HTML page | `st.iframe(html, height=620)` |
 | extra | `network_legend_html(show_me=False)` | whether your node is in the graph | HTML legend for the three link types (`EDGE_LABELS`), plus a "You" swatch when `show_me` | `st.html` |
-| – | `node_color(house="", source=None)` | any user dict | hex color: house color, else source color, else gray | anywhere |
+| – | `node_color(house="")` | any user dict | hex color: house color, else gray | anywhere |
 | – | `dot_escape(text)` | any label | text safe inside a quoted DOT string | your own DOT |
 | – | `md_escape(text)` | any name or username | text that shows literally in Markdown (`st.write`, `st.subheader`, `st.info`, `st.error`), including Streamlit's `:color[...]` and `$math$` | wrap every user-supplied name |
 
@@ -72,15 +72,13 @@ Above the graph: a legend and a count of people and links. When nothing is left 
 
 | What | Rule |
 |---|---|
-| People | `HOUSE_COLORS` for the 14 houses in the data. Otherwise a `SOURCE_COLORS` fallback: `dataset` (character, no house), `synthetic` (Faker user), `app` (signed up). Otherwise gray. |
+| People | `HOUSE_COLORS` for the 14 houses in the data. Everyone else is gray (`DEFAULT_COLOR`). |
 | You, in the network | `ME_COLOR` (blue) with a thick border, and "(you)" in the tooltip, in your own network or anyone else's |
 | Whose network it is | drawn larger than everyone else (blue too when it's yours) |
 | Network edges | `FOLLOWS` purple arrows, `CO_PRESENT` faded blue lines (thicker means more shared scenes, 3px at most), `MENTIONED` orange dashed arrows |
 | Text on a filled node | black or white, whichever reads better (`text_color`) |
 
 Shared scenes are faded (35% opacity) because there are far more of them than any other link. Jon Snow's season 8 network has 223 shared-scene links against 84 follows, and drawn at full strength they hide everything else.
-
-Path and network nodes from `db.py` don't carry `source`, so characters without a house show in gray there.
 
 Report bar charts use **one** color (`#257de0`) rather than house colors. Each chart is a single series, and 14 house colors can't all be told apart, especially by colorblind readers. The house goes in the label instead.
 

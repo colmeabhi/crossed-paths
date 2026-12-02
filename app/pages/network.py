@@ -44,7 +44,6 @@ with col2:
 chosen = st.pills("Show", list(TYPE_BY_LABEL), selection_mode="multi", default=DEFAULT_TYPES, key="net_types")
 
 
-
 @st.cache_data(ttl=60, show_spinner=False)
 def network_data(username, season, limit):
     """get_network, cached briefly so toggles and reruns don't re-query (new follows show within 60 s)."""
@@ -53,7 +52,7 @@ def network_data(username, season, limit):
 
 @st.cache_data(ttl=60, show_spinner=False)
 def graph_html(shown, me):
-    """The graph as HTML, cached too bc building it takes a moment (it's ~700 KB)."""
+    """The graph as HTML, cached too because building it takes a moment (it's ~700 KB)."""
     return viz.network_html(shown, height="600px", me=me)
 
 

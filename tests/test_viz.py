@@ -95,14 +95,12 @@ def test_mutuals_dot_no_cap_needed_and_empty():
 
 # ---------------- colors ----------------
 
-def test_node_color_house_then_source_then_default():
+def test_node_color_house_else_gray():
     assert viz.node_color("Stark") == viz.HOUSE_COLORS["Stark"]
-    assert viz.node_color("Stark", "synthetic") == viz.HOUSE_COLORS["Stark"]   # house wins
-    assert viz.node_color("", "synthetic") == viz.SOURCE_COLORS["synthetic"]
-    assert viz.node_color("", "dataset") == viz.SOURCE_COLORS["dataset"]
-    assert viz.node_color("", "app") == viz.SOURCE_COLORS["app"]
     assert viz.node_color("") == viz.DEFAULT_COLOR
     assert viz.node_color("House Nobody") == viz.DEFAULT_COLOR
+    # db.py never returns a user's source, so there is no per-source fallback color
+    assert not hasattr(viz, "SOURCE_COLORS")
 
 
 def test_every_house_in_the_dataset_has_a_color():

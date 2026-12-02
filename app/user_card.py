@@ -60,7 +60,7 @@ def _do_follow(me, user, where):
     st.session_state[MESSAGE] = (where, kind, text)
 
 
-def _do_unfollow(me, user, key):
+def _do_unfollow(me, user):
     """Button callback for the Following list. The card is gone on the next run, so the message
     goes to the top of the page (see show_page_message)."""
     name = viz.md_escape(user["name"])
@@ -112,7 +112,7 @@ def card(user, me, key, note=None, action="follow", message_at_top=False):
                           on_click=_do_follow, args=(me, user, "top" if message_at_top else key))
             elif action == "unfollow":
                 st.button("Unfollow", key=f"{key}_unfollow", icon=UNFOLLOW, width="stretch",
-                          on_click=_do_unfollow, args=(me, user, key))
+                          on_click=_do_unfollow, args=(me, user))
         _show_message(key)
 
 
