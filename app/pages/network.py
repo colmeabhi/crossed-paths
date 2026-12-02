@@ -3,6 +3,7 @@
 import streamlit as st
 
 import db
+import user_card
 import user_picker
 import viz
 
@@ -30,7 +31,7 @@ st.title("Network graph")
 st.caption("Who someone follows, mentions and shares scenes with. Arrows point from the person "
            "doing the following or mentioning. Drag to move people, scroll to zoom, hover for details.")
 
-me = st.session_state.get("username")
+me = user_card.require_login()
 users = user_picker.options(me)
 who = user_picker.pick("Whose network", "net_who", users, me=me)
 

@@ -185,3 +185,11 @@ def test_legend_has_no_you_when_you_are_not_drawn(fake_db):
     at = run(me="arya_stark")
     at.selectbox(key="net_who").set_value("hodor").run()       # hodor's graph: hodor -> jon_snow only
     assert not any("You" in h.proto.body for h in at.get("html"))
+
+
+def test_logged_out_page_stops(fake_db):
+    # nobody logged in: no picker and no network query, same as the other pages
+    at = run(me=None)
+    assert [w.value for w in at.warning] == ["Log in first."]
+    assert not at.selectbox
+    assert fake_db == []

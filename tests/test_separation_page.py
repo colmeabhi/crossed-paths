@@ -159,11 +159,14 @@ def test_new_signup_missing_from_cached_list_is_still_from(fake_db, monkeypatch)
     assert at.selectbox(key="sep_from").format_func("new_user") == "New User (@new_user)"
 
 
-def test_from_is_empty_when_no_logged_in_user(fake_db):
+def test_logged_out_page_stops(fake_db, monkeypatch):
+    # nobody logged in: no picker and no path queries, same as the other pages
+    monkeypatch.setattr(db, "get_path", lambda *a, **k: pytest.fail("get_path ran while logged out"))
     at = AppTest.from_file(PAGE, default_timeout=10)
     at.run()
     assert not at.exception
-    assert at.selectbox(key="sep_from").value is None     # never silently pick the first user
+    assert [w.value for w in at.warning] == ["Log in first."]
+    assert not at.selectbox
 
 
 def test_markdown_in_names_is_shown_literally(fake_db, monkeypatch):

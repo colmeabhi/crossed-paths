@@ -3,6 +3,7 @@
 import streamlit as st
 
 import db
+import user_card
 import user_picker
 import viz
 
@@ -40,7 +41,7 @@ def show_result(a, b):
 st.title("Degrees of separation")
 st.caption(f"The shortest chain of follows from one person to another, up to {db.MAX_SEPARATION} hops.")
 
-me = st.session_state.get("username")
+me = user_card.require_login()
 by_name = user_picker.options(me)
 
 col1, col2 = st.columns(2)
