@@ -1,5 +1,5 @@
 """
-Build the report figures from data/csv into report/figures/ (PNG at 2x and SVG).
+Build the report figures from data/csv into report/figures/ (PNG at 2x).
 
     uv run python report/make_figures.py [--out DIR]
 
@@ -42,23 +42,19 @@ plt.rcParams.update({
     "text.color": TEXT, "axes.labelcolor": TEXT_2,
     "xtick.color": TEXT_2, "ytick.color": TEXT,
     "axes.edgecolor": "#bbbbbb",
-    "svg.fonttype": "path",          # text as outlines: looks identical in Docs/Word without the font
-    "svg.hashsalt": "encore",        # stable ids -> stable SVG bytes
 })
 
 
 def _save(fig, out_dir, name):
-    """Save a chart as <name>.png and <name>.svg and return both file names.
+    """Save a chart as <name>.png and return its file name in a list.
 
-    The metadata=None bits leave out the date and version stamps, so rerunning gives the same files
+    metadata={"Software": None} leaves out the version stamp, so rerunning gives the same file
     and git doesn't see a change every time.
     """
     fig.savefig(os.path.join(out_dir, name + ".png"), dpi=DPI, bbox_inches="tight",
                 facecolor="white", metadata={"Software": None})
-    fig.savefig(os.path.join(out_dir, name + ".svg"), bbox_inches="tight",
-                facecolor="white", metadata={"Date": None, "Creator": None})
     plt.close(fig)
-    return [name + ".png", name + ".svg"]
+    return [name + ".png"]
 
 
 def _hbar(labels, values, xlabel):
@@ -132,14 +128,11 @@ def hops_from(out_dir, users, follows, start="jon_snow"):
 
 
 def _render_dot(dot, name, out_dir, dot_cmd):
-    """DOT source -> <name>.png (2x) and <name>.svg via Graphviz. Raises FileNotFoundError without dot."""
-    written = []
-    for fmt, extra in (("png", ["-Gdpi=192"]), ("svg", [])):     # 192 dpi = 2x so the PNG stays sharp
-        out = os.path.join(out_dir, f"{name}.{fmt}")
-        # runs the dot program and feeds it the diagram text
-        subprocess.run([dot_cmd, f"-T{fmt}", *extra, "-o", out], input=dot.encode(), check=True)
-        written.append(f"{name}.{fmt}")
-    return written
+    """DOT source -> <name>.png (2x) via Graphviz. Raises FileNotFoundError without dot."""
+    out = os.path.join(out_dir, f"{name}.png")
+    # runs the dot program and feeds it the diagram text; 192 dpi = 2x so the PNG stays sharp
+    subprocess.run([dot_cmd, "-Tpng", "-Gdpi=192", "-o", out], input=dot.encode(), check=True)
+    return [f"{name}.png"]
 
 
 def path_diagrams(out_dir, users, follows, dot_cmd="dot"):

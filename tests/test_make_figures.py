@@ -1,4 +1,4 @@
-"""report/make_figures.py: writes every report figure as PNG and SVG, reproducibly."""
+"""report/make_figures.py: writes every report figure as a PNG, reproducibly."""
 
 import os
 import shutil
@@ -19,7 +19,7 @@ needs_dot = pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz 'do
 
 
 def files(names):
-    return sorted(f"{n}.{ext}" for n in names for ext in ("png", "svg"))
+    return sorted(f"{n}.png" for n in names)
 
 
 @needs_dot
@@ -27,11 +27,7 @@ def test_writes_all_figures(tmp_path):
     written = make_figures.main(tmp_path)
     assert written == files(CHARTS + DOT_FIGURES)
     for name in written:
-        data = (tmp_path / name).read_bytes()
-        if name.endswith(".png"):
-            assert data.startswith(b"\x89PNG")
-        else:
-            assert b"<svg" in data
+        assert (tmp_path / name).read_bytes().startswith(b"\x89PNG")
 
 
 def test_missing_dot_skips_paths_but_writes_charts(tmp_path, capsys):
@@ -60,12 +56,13 @@ def test_runs_from_other_cwd(tmp_path, monkeypatch):
     assert written == files(CHARTS)
 
 
-@needs_dot
-def test_path_figure_names_match_chain(tmp_path):
-    make_figures.main(tmp_path)
-    svg = (tmp_path / "path_3_hops.svg").read_text()
+def test_path_figure_names_match_chain(tmp_path, monkeypatch):
+    drawn = {}
+    monkeypatch.setattr(make_figures, "_render_dot",
+                        lambda dot, name, out_dir, dot_cmd: drawn.setdefault(name, dot) and [f"{name}.png"])
+    make_figures.path_diagrams(tmp_path, fd.load_users(), fd.load_follows())
     for name in ("Jesse Perez", "Grey Worm", "Tyrion Lannister", "Olenna Tyrell"):
-        assert name in svg
+        assert name in drawn["path_3_hops"]
 
 
 def test_hops_note_text():
