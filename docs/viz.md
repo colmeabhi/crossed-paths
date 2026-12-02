@@ -13,7 +13,7 @@ st.graphviz_chart(viz.path_dot(result["path"]))
 ## Conventions
 
 - Helpers take `db.py` return shapes exactly as they are. A **user summary** is `{"username", "name", "house"}` (see [db-api.md](db-api.md)).
-- Helpers return a DOT string, a pandas DataFrame or an HTML string. The page decides how to show it.
+- Helpers return a DOT string or an HTML string. The page decides how to show it.
 - Helpers never query the database. If a page needs other data, add a `db.py` function first ([contributing.md](contributing.md)).
 
 ## Helpers
@@ -22,7 +22,6 @@ st.graphviz_chart(viz.path_dot(result["path"]))
 |---|---|---|---|---|
 | 13 | `path_dot(path)` | `db.get_path(a, b)["path"]` | DOT string: a left-to-right chain, arrows labeled "follows" | `st.graphviz_chart` |
 | 8 | `mutuals_dot(a, b, users, cap=15)` | `a`, `b`: user summaries or `db.get_user(...)`; `users`: `db.get_mutuals(a, b)` | DOT string: A on the left, B on the right, shared follows in the middle, plus a "+N more" node past `cap` | `st.graphviz_chart` |
-| 12 | `popular_chart_data(rows)` | `db.get_popular(limit)` | DataFrame `[label, username, name, house, followers]`, highest first; `label` is `"Name (@username)"` | `st.bar_chart` |
 | extra | `filter_network(data, edge_types)` | `db.get_network(...)` | the same shape, keeping only the chosen link types and dropping people left with no link (never you) | pass to `network_html` |
 | extra | `network_html(data, height="600px", me=None)` | `db.get_network(...)`, usually through `filter_network`; `me` is the logged-in username | standalone pyvis HTML page | `st.iframe(html, height=620)` |
 | extra | `network_legend_html(show_me=False)` | whether your node is in the graph | HTML legend for the three link types (`EDGE_LABELS`), plus a "You" swatch when `show_me` | `st.html` |
@@ -41,10 +40,6 @@ if result:
 
 # UC-8: mutual connections
 st.graphviz_chart(viz.mutuals_dot(db.get_user(me), db.get_user(other), db.get_mutuals(me, other)))
-
-# UC-12: popular users
-df = viz.popular_chart_data(db.get_popular(10))
-st.bar_chart(df, x="label", y="followers", horizontal=True, sort="-followers")
 
 # Network graph (see app/pages/network.py for the full page)
 data = db.get_network(me, season=st.slider("Season", 1, 8, 8))

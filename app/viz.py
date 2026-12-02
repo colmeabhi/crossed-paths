@@ -1,10 +1,9 @@
 """
 Drawing helpers for ENCORE pages. Pure functions: they take what db.py returns
-and give back a DOT string, a DataFrame or an HTML string. No Cypher, no Streamlit.
+and give back a DOT string or an HTML string. No Cypher, no Streamlit.
 
   path_dot(path)                 UC-13  Graphviz chain A -> B -> C      (st.graphviz_chart)
   mutuals_dot(a, b, users)       UC-8   A and B pointing at shared follows (st.graphviz_chart)
-  popular_chart_data(rows)       UC-12  DataFrame for a horizontal bar   (st.bar_chart / altair)
   network_html(data)             extra  pyvis HTML for get_network()     (st.iframe)
 
 Pages call these with whatever db.py gave them and just display the result. Keeping the drawing
@@ -12,8 +11,6 @@ code here means it can be tested without Neo4j or a running app (see tests/test_
 """
 
 import re
-
-import pandas as pd
 
 # ---------------- colors ----------------
 
@@ -137,21 +134,6 @@ def mutuals_dot(a, b, users, cap=15):
         lines.append('  "a" -> "none" [style=invis]; "none" -> "b" [style=invis];')
     lines.append("}")
     return "\n".join(lines)
-
-
-# ---------------- charts ----------------
-
-def popular_chart_data(rows):
-    """UC-12. db.get_popular(...) rows → DataFrame [label, username, name, house, followers], highest first.
-
-    `label` is "Name (@username)" so two people with the same name stay separate bars.
-    For a horizontal bar: st.bar_chart(df, x="label", y="followers", horizontal=True, sort="-followers").
-    """
-    df = pd.DataFrame(rows, columns=["username", "name", "house", "followers"])
-    df["label"] = df["name"] + " (@" + df["username"] + ")"
-    # most followers first; same count -> alphabetical, so the order never changes between runs
-    df = df.sort_values(["followers", "name"], ascending=[False, True], kind="stable").reset_index(drop=True)
-    return df[["label", "username", "name", "house", "followers"]]
 
 
 # ---------------- network (pyvis) ----------------

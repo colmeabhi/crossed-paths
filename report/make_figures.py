@@ -98,9 +98,9 @@ def dataset_relationships(out_dir):
 
 def most_followed(out_dir, users, follows):
     """Bar chart: the 10 most-followed users (UC-12), with their house in parentheses."""
-    df = viz.popular_chart_data(fd.top_followed(users, follows))
-    labels = [f"{n} ({h})" if h else n for n, h in zip(df["name"], df["house"])]
-    fig, _ = _hbar(labels, [int(v) for v in df["followers"]], "Followers")
+    top = fd.top_followed(users, follows)          # already most-followed first, ties by name
+    labels = [f"{r['name']} ({r['house']})" if r["house"] else r["name"] for r in top]
+    fig, _ = _hbar(labels, [r["followers"] for r in top], "Followers")
     return _save(fig, out_dir, "most_followed")
 
 

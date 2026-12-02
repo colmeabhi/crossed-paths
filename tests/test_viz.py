@@ -115,24 +115,11 @@ def test_text_color_contrasts():
     assert viz.text_color("#000000") == "#ffffff"
 
 
-# ---------------- popular_chart_data (UC-12) ----------------
+# ---------------- charts ----------------
 
-def test_popular_chart_data_sorted_highest_first():
-    rows = [  # shape of db.get_popular
-        {"username": "tyrion_lannister", "name": "Tyrion Lannister", "house": "Lannister", "followers": 40},
-        {"username": "jon_snow", "name": "Jon Snow", "house": "Stark", "followers": 55},
-        {"username": "hodor", "name": "Hodor", "house": "", "followers": 40},
-    ]
-    df = viz.popular_chart_data(rows)
-    assert list(df["username"]) == ["jon_snow", "hodor", "tyrion_lannister"]   # ties broken by name
-    assert list(df["followers"]) == [55, 40, 40]
-    assert df.loc[0, "label"] == "Jon Snow (@jon_snow)"
-    assert list(df.columns) == ["label", "username", "name", "house", "followers"]
-
-
-def test_popular_chart_data_empty():
-    df = viz.popular_chart_data([])
-    assert len(df) == 0 and "followers" in df.columns
+def test_no_chart_helper_for_popular():
+    # the Popular page shows cards, and the report chart sorts with figure_data.top_followed
+    assert not hasattr(viz, "popular_chart_data")
 
 
 # ---------------- network_html (get_network) ----------------

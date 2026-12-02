@@ -65,6 +65,21 @@ def test_path_figure_names_match_chain(tmp_path, monkeypatch):
         assert name in drawn["path_3_hops"]
 
 
+def test_most_followed_bars_are_ranked_with_house(tmp_path, monkeypatch):
+    bars, real_hbar = {}, make_figures._hbar
+
+    def spy(labels, values, xlabel):
+        bars.update(labels=labels, values=values)
+        return real_hbar(labels, values, xlabel)
+
+    monkeypatch.setattr(make_figures, "_hbar", spy)
+    users, follows = fd.load_users(), fd.load_follows()
+    make_figures.most_followed(tmp_path, users, follows)
+    top = fd.top_followed(users, follows)
+    assert bars["values"] == [r["followers"] for r in top]
+    assert bars["labels"] == [f"{r['name']} ({r['house']})" if r["house"] else r["name"] for r in top]
+
+
 def test_hops_note_text():
     import figure_data as fd
     note = make_figures.hops_note(fd.load_users(), fd.load_follows())
