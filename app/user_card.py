@@ -105,7 +105,8 @@ def card(user, me, key, note=None, action="follow", message_at_top=False):
                 line += f" · House {viz.md_escape(user['house'])}"
             st.markdown(line)
             if note:
-                st.caption(note)
+                # notes can hold names too (a suggestion's "followed by ..."), so escape them the same way
+                st.caption(viz.md_escape(note))
         with button:
             if action == "follow":
                 st.button("Follow", key=f"{key}_follow", icon=FOLLOW, width="stretch",

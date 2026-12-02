@@ -270,6 +270,29 @@ def test_no_suggestions_links_to_popular(fake):
     assert page_links(at) == [("See all popular users", "popular")]
 
 
+def test_no_suggestions_while_following_people(fake):
+    # Emily follows Hodor, who follows nobody, so there are no two-hop suggestions.
+    # She already follows someone, so the "follow a few people first" note would be wrong.
+    fake.follows.add(("emily_bennett", "hodor"))
+    at = open_page("suggestions.py", me="emily_bennett")
+    text = page_text(at)
+    assert "follow a few people first" not in text
+    assert "None of the people you follow follow anyone new" in text
+    assert not any(b.key.startswith("start_") for b in at.button)
+    assert page_links(at) == [("See all popular users", "popular")]
+
+
+def test_reason_line_markdown_is_shown_literally(fake, monkeypatch):
+    # reasons include names from sign-ups ("followed by ..."), so Markdown in them must not render
+    evil = "followed by ![x](http://h/p.png)"
+    monkeypatch.setattr(db, "get_recommendations",
+                        lambda me, limit=10: [{**summary("hodor"), "reason": evil}])
+    at = open_page("suggestions.py")
+    captions = [c.value for c in at.caption]
+    assert not any("![x](" in c for c in captions)                 # not an image in Markdown
+    assert evil in page_text(at)                                     # displayed literally
+
+
 def test_suggestions_have_no_popular_link(fake):
     at = open_page("suggestions.py")
     assert page_links(at) == []
@@ -321,7 +344,8 @@ def test_search_empty_and_no_match(fake):
 
 def test_popular_is_ranked(fake):
     at = open_page("popular.py")
-    notes = [c.value for c in at.caption if c.value.startswith("#")]
+    shown = [re.sub(r"\\(.)", r"\1", c.value) for c in at.caption]   # as displayed, without escapes
+    notes = [n for n in shown if n.startswith("#")]
     assert notes[0] == "#1 · 3 followers"                    # Jon: Arya, Tyrion, Sansa
     counts = [int(re.search(r"· (\d+)", n).group(1)) for n in notes]
     assert counts == sorted(counts, reverse=True)

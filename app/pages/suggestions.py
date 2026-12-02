@@ -16,15 +16,21 @@ user_card.show_page_message()
 suggested = db.get_recommendations(me)
 
 if not suggested:
-    # suggestions come from who you follow, so someone who follows nobody gets none
-    st.info("No suggestions yet. Suggestions come from the people you follow, so follow a few people "
-            "first.")
     # the Page from navigation gives the link the same icon as the menu entry
-    st.page_link(get_pages()["popular"], label="See all popular users")
-    st.caption("Or start with one of these:")
-    for u in db.get_popular(5):
-        user_card.card(u, me, key=f"start_{u['username']}", note=f"{u['followers']:,} followers",
-                       message_at_top=True)
+    popular_link = get_pages()["popular"]
+    if db.get_following(me):
+        # you follow people, but everyone they follow is you or someone you already follow
+        st.info("No suggestions right now. None of the people you follow follow anyone new to you.")
+        st.page_link(popular_link, label="See all popular users")
+    else:
+        # suggestions come from who you follow, so someone who follows nobody gets none
+        st.info("No suggestions yet. Suggestions come from the people you follow, so follow a few people "
+                "first.")
+        st.page_link(popular_link, label="See all popular users")
+        st.caption("Or start with one of these:")
+        for u in db.get_popular(5):
+            user_card.card(u, me, key=f"start_{u['username']}", note=f"{u['followers']:,} followers",
+                           message_at_top=True)
 else:
     for u in suggested:
         user_card.card(u, me, key=f"suggest_{u['username']}", note=u["reason"], message_at_top=True)
