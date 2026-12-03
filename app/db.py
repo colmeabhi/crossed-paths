@@ -245,10 +245,10 @@ def get_recommendations(username, limit=10):
         """
         MATCH (me:User {username: $me})-[:FOLLOWS]->(a:User)-[:FOLLOWS]->(c:User)
         WHERE c <> me AND NOT (me)-[:FOLLOWS]->(c)
-        WITH me, c, collect(DISTINCT a.name) AS via
+        WITH me, c, collect(DISTINCT a) AS via
         OPTIONAL MATCH (me)-[cp:CO_PRESENT]-(c)
         OPTIONAL MATCH (me)-[m:MENTIONED]->(c)
-        WITH c, size(via) AS mutuals, via[0..3] AS via,
+        WITH c, size(via) AS mutuals, [a IN via[0..3] | a.name] AS via,
              coalesce(cp.count, 0) AS sharedScenes, coalesce(m.count, 0) AS mentions
         RETURN c.username AS username, c.name AS name, coalesce(c.house, '') AS house,
                mutuals, via, sharedScenes, mentions,

@@ -128,6 +128,17 @@ def test_uc9_two_paths_to_same_user_appear_once(users):
     assert jon["mutuals"] == 2 and set(jon["via"]) == {"Test Other", "Test Third"}
 
 
+def test_uc9_counts_people_not_names(users):
+    # two different people both called "Test Twin" each count as a mutual
+    twins = ["zz_test_twin1", "zz_test_twin2"]
+    for t in twins:
+        assert db.create_user(t, "Test Twin", f"{t}@test.example", "hash")
+        db.follow(ME, t)
+        db.follow(t, "jon_snow")
+    jon = next(r for r in db.get_recommendations(ME, limit=100) if r["username"] == "jon_snow")
+    assert jon["mutuals"] == 2 and jon["via"] == ["Test Twin", "Test Twin"]
+
+
 def test_uc9_excludes_me_and_people_i_follow(users):
     for a, b in [(ME, OTHER), (OTHER, ME), (OTHER, THIRD), (ME, THIRD)]:
         db.follow(a, b)
