@@ -9,11 +9,15 @@ dependencies = [
     "bcrypt>=4.1",
     "faker>=40.63.0",
     "streamlit>=1.65.0",
+    "pyvis>=0.3.2",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.0"]
+dev = [
+    "matplotlib>=3.10.9",
+    "pytest>=8.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["pipeline", "app"]
+pythonpath = ["pipeline", "app", "report"]

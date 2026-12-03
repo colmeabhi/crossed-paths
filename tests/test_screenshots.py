@@ -1,0 +1,164 @@
+"""report/screenshots.py: the scenario table and login detection (no browser needed)."""
+
+import os
+
+import screenshots
+
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+
+STEP_KINDS = {"pick", "click", "toggle", "slider", "type", "follow", "unfollow", "tab", "page", "find_page",
+              "expect"}
+
+
+def _steps(kind):
+    """(shot index, step) for every step of this kind, in SHOTS order."""
+    return [(i, step) for i, shot in enumerate(screenshots.SHOTS) for step in shot["steps"] if step[0] == kind]
+
+
+def test_shot_list_in_order():
+    assert [s["name"] for s in screenshots.SHOTS] == [
+        "uc13_path_found", "uc13_no_path", "uc13_same_user", "uc13_reverse",
+        "network_default", "network_scenes_on", "network_empty",
+        "uc07_following", "uc07_followers", "uc09_suggestions",
+        "uc05_follow_success", "uc05_follow_already", "uc05_follow_self", "uc06_unfollow",
+        "uc08_mutuals", "uc10_all_users", "uc10_all_users_you",
+        "uc11_search", "uc11_search_none", "uc12_popular", "encounters",
+        "uc09_no_suggestions"]
+
+
+def test_shot_names_are_unique():
+    names = [s["name"] for s in screenshots.SHOTS]
+    assert len(names) == len(set(names))
+
+
+def test_shots_use_menu_pages_only():
+    # never the login or sign-up page, so no password box ends up in a report image
+    assert {s["page"] for s in screenshots.SHOTS} == {
+        "Degrees of separation", "Network graph", "Following and followers", "Suggestions", "Search users",
+        "Popular users", "Mutual connections", "All users", "Crossed paths"}
+
+
+def test_shot_steps_use_known_actions():
+    for shot in screenshots.SHOTS:
+        for step in shot["steps"]:
+            assert step[0] in STEP_KINDS, (shot["name"], step)
+
+
+def test_every_new_follow_is_undone_later():
+    # the script writes to the database; it has to leave it the way it found it so it can run again
+    for i, step in _steps("follow"):
+        expects = [s[1] for s in screenshots.SHOTS[i]["steps"] if s[0] == "expect"]
+        if any(text.startswith("You now follow") for text in expects):
+            assert any(j > i and s[1] == step[1] for j, s in _steps("unfollow")), step
+
+
+def test_error_shots_check_their_message():
+    expected = {
+        "uc05_follow_success": "You now follow Beric Dondarrion.",
+        "uc05_follow_already": "You already follow Jon Snow.",
+        "uc05_follow_self": "You can't follow yourself.",
+        "uc06_unfollow": "You unfollowed Beric Dondarrion.",
+        "uc11_search_none": 'No users match "zzz".',
+        "uc09_no_suggestions": "No suggestions yet.",
+        "network_empty": "No links to show for Tyene Sand",
+        "uc13_no_path": "No connection found within 4 hops.",
+        "uc13_same_user": "That's the same person: 0 degrees.",
+    }
+    shots = {s["name"]: s for s in screenshots.SHOTS}
+    for name, text in expected.items():
+        assert ("expect", text) in shots[name]["steps"], name
+
+
+def test_shots_for_splits_by_logged_in_user():
+    default = [s["name"] for s in screenshots.shots_for(screenshots.DEFAULT_USER)]
+    assert "uc13_path_found" in default and "uc05_follow_success" in default
+    assert "uc09_no_suggestions" not in default
+    assert [s["name"] for s in screenshots.shots_for(screenshots.NO_FOLLOWS_USER)] == ["uc09_no_suggestions"]
+    assert screenshots.shots_for("somebody_else") == []
+
+
+def test_shots_for_can_pick_by_name():
+    picked = screenshots.shots_for(screenshots.DEFAULT_USER, only=["uc12_popular", "uc07_following"])
+    assert [s["name"] for s in picked] == ["uc07_following", "uc12_popular"]     # SHOTS order, not the given order
+
+
+def test_handle_pattern_matches_only_exact_username():
+    pattern = screenshots.handle_pattern("jon_snow")
+    assert pattern.search("Jon Snow · @jon_snow · House Stark")
+    assert pattern.search("Jon Snow · @jon_snow")
+    assert not pattern.search("Baby Jon Snow · @baby_jon_snow")
+    assert not pattern.search("Jon Snow II · @jon_snow_2")
+
+
+def test_tab_pattern_tells_following_from_followers():
+    following = screenshots.tab_pattern("Following")
+    assert following.search("Following (7)")
+    assert not following.search("Followers (102)")
+    assert screenshots.tab_pattern("Followers").search("Followers (102)")
+
+
+def test_crop_from_top_keeps_the_page_header():
+    main = {"x": 300, "y": 0, "width": 980, "height": 2400}
+    first = {"x": 316, "y": 250, "width": 950, "height": 90}
+    last = {"x": 316, "y": 650, "width": 950, "height": 90}
+    assert screenshots.crop(main, first, last, from_top=True) == {
+        "x": 300, "y": 0, "width": 980, "height": 740 + screenshots.CROP_PAD}
+
+
+def test_crop_window_starts_at_the_first_card():
+    main = {"x": 300, "y": -900, "width": 980, "height": 2400}
+    first = {"x": 316, "y": 100, "width": 950, "height": 90}
+    last = {"x": 316, "y": 500, "width": 950, "height": 90}
+    assert screenshots.crop(main, first, last, from_top=False) == {
+        "x": 300, "y": 100 - screenshots.CROP_PAD, "width": 980, "height": 490 + 2 * screenshots.CROP_PAD}
+
+
+def test_long_lists_are_capped():
+    shots = {s["name"]: s for s in screenshots.SHOTS}
+    for name in ("uc07_followers", "uc10_all_users", "uc11_search"):
+        first, last = shots[name]["cards"]
+        assert 1 <= first <= last and last - first < 8, name
+    text, n = shots["uc10_all_users_you"]["cards_up_to"]
+    assert text == "(you)" and 1 <= n < 8
+
+
+def test_every_shot_checks_what_it_shows():
+    # a shot with no expect step could save an error banner without anyone noticing
+    for shot in screenshots.SHOTS:
+        if shot["page"] in ("Degrees of separation", "Mutual connections") or shot["name"] == "network_empty":
+            assert any(s[0] == "expect" for s in shot["steps"]), shot["name"]
+
+
+def test_all_users_you_finds_its_page():
+    # sign-ups that sort before Arya move her to a later page, so the shot can't name a page number
+    shot = next(s for s in screenshots.SHOTS if s["name"] == "uc10_all_users_you")
+    assert ("find_page", "(you)") in shot["steps"]
+    assert not any(s[0] == "page" for s in shot["steps"])
+
+
+def test_window_up_to_ends_at_the_card():
+    assert screenshots.window_up_to(20, 6) == (15, 20)
+    assert screenshots.window_up_to(1, 6) == (1, 1)          # first card on a page: title plus that card
+    assert screenshots.window_up_to(4, 6) == (1, 4)
+
+
+def test_login_step_skipped_when_already_logged_in():
+    assert screenshots.needs_login("Home\nDegrees of separation\nNetwork graph\nLog out") is False
+    assert screenshots.needs_login("Log in\nUsername\nPassword\nSign up") is True
+
+
+def test_script_has_no_project_dependency():
+    with open(os.path.join(ROOT, "pyproject.toml")) as f:
+        assert "playwright" not in f.read().lower()
+
+
+def test_option_pattern_matches_only_exact_username():
+    pattern = screenshots.option_pattern("jon_snow")
+    assert pattern.search("Jon Snow (@jon_snow)")
+    assert not pattern.search("Baby Jon Snow (@baby_jon_snow)")
+
+
+def test_login_hint_explains_both_ways_in():
+    assert "--user and --password" in screenshots.LOGIN_HINT
+    assert 'st.session_state.setdefault("username", "arya_stark")' in screenshots.LOGIN_HINT
+    assert "don't commit" in screenshots.LOGIN_HINT
