@@ -424,7 +424,9 @@ def get_network(username, season=8, limit=50, min_count=15):
 
     → {"nodes": [{id, name, house, isMe}],
        "edges": [{source, target, type, count}]}   type: CO_PRESENT | FOLLOWS | MENTIONED
-    Neighbors = people I shared scenes with or follow / am followed by, strongest first, capped at `limit`.
+    Neighbors = people I shared scenes with or follow / am followed by, capped at `limit`. People I
+    follow come first (so a new follow always shows, even for someone with no shared scenes), then
+    the strongest of the rest.
     All my own edges are included; between two neighbors only CO_PRESENT with count >= min_count
     is drawn, to avoid a hairball.
     Follows made in the app or generated (no season) show at every season. Counts are whole-show totals
@@ -434,12 +436,12 @@ def get_network(username, season=8, limit=50, min_count=15):
         """
         MATCH (me:User {username: $u})
         OPTIONAL MATCH (me)-[r:CO_PRESENT]-(c) WHERE r.firstSeason <= $s
-        WITH me, collect({n: c, w: r.count}) AS a
+        WITH me, collect({n: c, w: r.count, mine: 0}) AS a
         OPTIONAL MATCH (me)-[f:FOLLOWS]-(o) WHERE coalesce(f.sinceSeason, 1) <= $s
-        WITH a, collect({n: o, w: 1}) AS b
+        WITH a, collect({n: o, w: 1, mine: CASE WHEN startNode(f) = me THEN 1 ELSE 0 END}) AS b
         UNWIND a + b AS x
         WITH x WHERE x.n IS NOT NULL
-        WITH x.n AS n, max(x.w) AS w ORDER BY w DESC LIMIT $limit
+        WITH x.n AS n, max(x.mine) AS mine, max(x.w) AS w ORDER BY mine DESC, w DESC LIMIT $limit
         RETURN n.username AS username
         """,
         u=username, s=season, limit=limit)

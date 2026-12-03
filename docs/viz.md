@@ -58,7 +58,7 @@ Use `st.iframe`, not `st.components.v1.html`: Streamlit 1.67 prints a deprecatio
 
 - **Whose network:** the logged-in user by default; type to pick anyone else (handy for report screenshots).
 - **Season** (1 to 8, default 8): hides shared scenes and story follows that started later. Follows made in the app or by the synthetic data show at every season.
-- **People shown** (10 to 50, default 30): counts everyone drawn, including the person whose network it is; strongest connections first.
+- **People shown** (10 to 50, default 30): counts everyone drawn, including the person whose network it is. People they follow come first, then their strongest other connections.
 - **Show:** Follows and Mentions are on at first. Shared scenes is off because for popular characters it turns the graph into a hairball. Turn it on to see who shared scenes.
 
 Above the graph: a legend and a count of people and links. When nothing is left to draw, the page says so instead of showing a lone dot.

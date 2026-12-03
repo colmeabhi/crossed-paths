@@ -222,3 +222,10 @@ def test_network_grows_with_seasons():
     ids = {n["id"] for n in late["nodes"]}
     assert all(e["source"] in ids and e["target"] in ids for e in late["edges"])
     assert sum(n["isMe"] for n in late["nodes"]) == 1
+
+
+def test_network_shows_a_new_follow_with_no_shared_scenes(users):
+    # Arya has 100+ scene partners who outrank a weight-1 follow; people she follows still come first
+    db.follow("arya_stark", OTHER)
+    ids = {n["id"] for n in db.get_network("arya_stark", limit=10)["nodes"]}
+    assert OTHER in ids
