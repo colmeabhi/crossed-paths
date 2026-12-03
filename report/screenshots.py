@@ -3,15 +3,14 @@ Take the report screenshots (UC-5 to UC-13, the network and Crossed paths pages)
 
     uv run python -m streamlit run app/Home.py                        # in one terminal
     uvx --with playwright python -m playwright install chromium       # once per machine
-    uvx --with playwright python report/screenshots.py [--user U --password P] [--as USER] [--only a,b]
+    uvx --with playwright python report/screenshots.py --user U --password P [--as USER] [--only a,b]
 
-Playwright comes from uvx, so it is not a project dependency. The script clicks through the
-sidebar like a person (opening a URL directly would start a new, logged-out session). Pass
---user/--password once the login page works. Until then, add
-st.session_state.setdefault("username", "arya_stark") to app/Home.py temporarily (don't commit it).
+Playwright comes from uvx, so it is not a project dependency. The script logs in through the
+login page with --user/--password (any loaded user, with DEMO_PASSWORD from .env), then clicks
+through the sidebar like a person (opening a URL directly would start a new, logged-out session).
 
 Most shots are taken as arya_stark. uc09_no_suggestions needs someone who follows nobody, so it
-runs on its own: set the temporary line to that user and pass --as will.
+runs on its own: log in with --user will.
 
 Some shots write to the database: uc05_follow_success follows Beric Dondarrion and uc06_unfollow
 unfollows him again, so a full run leaves the data the way it found it.
@@ -101,9 +100,8 @@ SHOTS = [
 ]
 
 
-LOGIN_HINT = ("The app shows the login page. Pass --user and --password, or until auth works add "
-              'st.session_state.setdefault("username", "arya_stark") to app/Home.py temporarily '
-              "(don't commit it).")
+LOGIN_HINT = ("The app shows the login page. Pass --user and --password: any loaded user, like "
+              "arya_stark, with DEMO_PASSWORD from .env.")
 
 
 def needs_login(page_text):
@@ -293,10 +291,7 @@ def main(argv=None):
             try:
                 page.get_by_label("Username", exact=True).fill(args.user)
                 page.get_by_label("Password", exact=True).fill(args.password)   # not the "Show password" toggle
-                button = page.get_by_role("button", name="Log in", exact=True)
-                if button.is_disabled():
-                    sys.exit("The Log in button is disabled (auth isn't wired up yet). " + LOGIN_HINT)
-                button.click()
+                page.get_by_role("button", name="Log in", exact=True).click()
                 page.locator('[data-testid="stSidebarNav"]').get_by_text(SEPARATION).wait_for()
             except PlaywrightTimeout:
                 browser.close()

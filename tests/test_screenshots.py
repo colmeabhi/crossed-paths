@@ -158,7 +158,6 @@ def test_option_pattern_matches_only_exact_username():
     assert not pattern.search("Baby Jon Snow (@baby_jon_snow)")
 
 
-def test_login_hint_explains_both_ways_in():
+def test_login_hint_says_how_to_log_in():
     assert "--user and --password" in screenshots.LOGIN_HINT
-    assert 'st.session_state.setdefault("username", "arya_stark")' in screenshots.LOGIN_HINT
-    assert "don't commit" in screenshots.LOGIN_HINT
+    assert "DEMO_PASSWORD" in screenshots.LOGIN_HINT
