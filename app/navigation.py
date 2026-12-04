@@ -19,6 +19,11 @@ def get_pages():
             title="Home",
             icon=HOME
         ),
+        "profile": st.Page(
+            "pages/profile.py",
+            title="My Profile",
+            icon=PROFILE
+        ),
         "all_users": st.Page(
             "pages/all_users.py",
             title="All users",
