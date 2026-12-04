@@ -15,7 +15,8 @@ with st.container(border=True):
         )
 
     if submitted:
-        username = username.strip()
+        # sign-up only allows lowercase usernames, so match them however they're typed
+        username = username.strip().lower()
 
         if not username or not password:
             st.error("Please enter your username and password.")
