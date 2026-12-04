@@ -41,7 +41,8 @@ with col1:
                        help="Hides shared scenes and story follows that started later.")
 with col2:
     limit = st.slider("People shown", 10, 50, 30, key="net_limit",
-                      help="Including the person whose network it is. Strongest connections first.")
+                      help="Including the person whose network it is. People they follow come first, "
+                           "then the strongest other connections.")
 chosen = st.pills("Show", list(TYPE_BY_LABEL), selection_mode="multi", default=DEFAULT_TYPES, key="net_types")
 
 

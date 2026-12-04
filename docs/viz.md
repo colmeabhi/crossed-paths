@@ -58,7 +58,7 @@ Use `st.iframe`, not `st.components.v1.html`: Streamlit 1.67 prints a deprecatio
 
 - **Whose network:** the logged-in user by default; type to pick anyone else (handy for report screenshots).
 - **Season** (1 to 8, default 8): hides shared scenes and story follows that started later. Follows made in the app or by the synthetic data show at every season.
-- **People shown** (10 to 50, default 30): counts everyone drawn, including the person whose network it is; strongest connections first.
+- **People shown** (10 to 50, default 30): counts everyone drawn, including the person whose network it is. People they follow come first, then their strongest other connections.
 - **Show:** Follows and Mentions are on at first. Shared scenes is off because for popular characters it turns the graph into a hairball. Turn it on to see who shared scenes.
 
 Above the graph: a legend and a count of people and links. When nothing is left to draw, the page says so instead of showing a lone dot.
@@ -125,13 +125,13 @@ Some pairs have more than one shortest chain of the same length (Hot Pie can als
 
 ```bash
 uvx --with playwright python -m playwright install chromium   # once per machine
-uvx --with playwright python report/screenshots.py
+uvx --with playwright python report/screenshots.py --user arya_stark --password <DEMO_PASSWORD>
 ```
 
 - Start the app first, with Neo4j loaded: `uv run python -m streamlit run app/Home.py --client.toolbarMode viewer`. The flag hides the Deploy button so it doesn't end up in the shots.
 - Both commands run through Python, so they work the same on Mac and Windows (see the README for why).
-- Once the login page works, add `--user <username> --password <password>`. Until then, add `st.session_state.setdefault("username", "arya_stark")` to `app/Home.py` temporarily (don't commit it). The script says which one it needs if it finds the login page.
-- Each shot belongs to one logged-in user, and a run only takes that user's shots. `uc09_no_suggestions` needs someone who follows nobody, so change the temporary line to `"will"` and run again with `--as will`. With a real login, `--user` sets who the shots are for.
+- Log in with `--user <username> --password <password>`: any loaded user, like `arya_stark`, with `DEMO_PASSWORD` from `.env`.
+- Each shot belongs to one logged-in user, and a run only takes that user's shots. `uc09_no_suggestions` needs someone who follows nobody, so run again with `--user will`. `--user` sets who the shots are for.
 - `--only uc05_follow_self,uc12_popular` retakes just those shots.
 - **The run writes to the database.** `uc05_follow_success` makes Arya follow Beric Dondarrion and `uc06_unfollow` removes that follow, so a full run ends where it started. If a run stops between the two, unfollow Beric on the Following page before running again (`uc09_suggestions` stops the run if Beric isn't suggested).
 - The script picks people by exact username and clicks the button on the card that shows that `@username`. Some shots also check for a message (like "You can't follow yourself."). If a step can't find its control, picks the wrong person or the message is missing, it stops and names the screenshot rather than saving a wrong one.
