@@ -15,10 +15,10 @@ Both are checked by tests (`test_at_least_1000_nodes`, `test_database_meets_size
 
 | UC | Title | `db.py` function | Tests (`tests/test_db.py`) |
 |---|---|---|---|
-| 1 | User registration | `create_user(username, name, email, password_hash, bio, home_location)` | `test_uc1_*` |
-| 2 | User login | `get_password_hash(username)` + `bcrypt.checkpw` in auth code | `test_uc2_*` |
-| 3 | View profile | `get_user(username)` (no password field) | `test_uc3_*` |
-| 4 | Edit profile | `update_profile(username, name, email, bio)` | `test_uc4_*` |
+| 1 | User registration | `create_user(username, name, email, password_hash, bio, home_location)` | `test_uc1_*`; page: `test_account_pages.py`; rules: `test_auth.py` |
+| 2 | User login | `get_password_hash(username)` + `bcrypt.checkpw` in `auth.authenticate` | `test_uc2_*`; `test_auth.py`, `test_auth_pages.py` |
+| 3 | View profile | `get_user(username)` (no password field) | `test_uc3_*`; page: `test_account_pages.py` |
+| 4 | Edit profile | `update_profile(username, name, email, bio)` | `test_uc4_*`; page: `test_account_pages.py` |
 | 5 | Follow | `follow(me, them)` → `followed` / `self` / `already_following` / `not_found` | `test_uc5_*` |
 | 6 | Unfollow | `unfollow(me, them)` | `test_uc6_*` |
 | 7 | Following / followers | `get_following(u)`, `get_followers(u)` | `test_uc7_*` |

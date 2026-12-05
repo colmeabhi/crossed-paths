@@ -110,6 +110,7 @@ Some pairs have more than one shortest chain of the same length (Hot Pie can als
 
 | Shots | What they show |
 |---|---|
+| `uc01_signup_form`, `uc01_signup_success`, `uc01_signup_taken` | UC-1: a filled-in Sign up form (passwords as dots), a new account created, and `jon_snow` refused as taken. Taken signed out, before the script logs in |
 | `uc13_path_found`, `uc13_no_path`, `uc13_same_user`, `uc13_reverse` | UC-13: Tyene Sand to Hodor (4), Emily Bennett to Bryan Gomez (none), Jon Snow to himself, Tyrion Lannister to Allison Hill and back |
 | `network_default`, `network_scenes_on`, `network_empty` | Network graph for Jon Snow, with shared scenes on, and Tyene Sand at season 1 |
 | `uc07_following`, `uc07_followers` | UC-7: Arya's two lists (Followers cropped to the first 6 cards) |
@@ -120,6 +121,7 @@ Some pairs have more than one shortest chain of the same length (Hot Pie can als
 | `uc10_all_users`, `uc10_all_users_you` | UC-10: the top of page 1, and the page where Arya's card says "(you)" (the script steps through pages until it finds her), cropped to end at her card |
 | `uc11_search`, `uc11_search_none` | UC-11: "ary" (partial match) and "zzz" (no match) |
 | `uc12_popular` | UC-12: the top 10 |
+| `uc03_profile`, `uc04_edit_profile` | UC-3: Arya's profile. UC-4: her bio changed and saved (the script puts the old bio back afterwards) |
 | `encounters` | Crossed paths for Arya |
 | `uc09_no_suggestions` | UC-9 empty state, for `will`, who follows nobody (taken in a second run, see below) |
 
@@ -133,8 +135,8 @@ uvx --with playwright python report/screenshots.py --user arya_stark --password 
 - Log in with `--user <username> --password <password>`: any loaded user, like `arya_stark`, with `DEMO_PASSWORD` from `.env`.
 - Each shot belongs to one logged-in user, and a run only takes that user's shots. `uc09_no_suggestions` needs someone who follows nobody, so run again with `--user will`. `--user` sets who the shots are for.
 - `--only uc05_follow_self,uc12_popular` retakes just those shots.
-- **The run writes to the database.** `uc05_follow_success` makes Arya follow Beric Dondarrion and `uc06_unfollow` removes that follow, so a full run ends where it started. If a run stops between the two, unfollow Beric on the Following page before running again (`uc09_suggestions` stops the run if Beric isn't suggested).
+- **The run writes to the database.** `uc05_follow_success` makes Arya follow Beric Dondarrion and `uc06_unfollow` removes that follow, and `uc04_edit_profile` restores Arya's bio after its shot, so those end where they started. `uc01_signup_success` does create an account; it is named `new_` plus the date and time so reruns never clash (`--new-user NAME` picks the name). `load_db.py --reset` keeps sign-ups, so remove old ones in Neo4j Browser if you want: `MATCH (u:User) WHERE u.username STARTS WITH 'new_' DETACH DELETE u`. If a run stops between the two, unfollow Beric on the Following page before running again (`uc09_suggestions` stops the run if Beric isn't suggested).
 - The script picks people by exact username and clicks the button on the card that shows that `@username`. Some shots also check for a message (like "You can't follow yourself."). If a step can't find its control, picks the wrong person or the message is missing, it stops and names the screenshot rather than saving a wrong one.
 - Long lists are cropped to a few whole cards (the `cards` setting in `SHOTS`) so each image fits on a report page.
-- None of the shots open the login or sign-up page, so no password box shows in any image.
+- No shot opens the login page, and on Sign up the password boxes only show dots: nothing presses the eye button that reveals them (a test checks this).
 - Playwright runs through `uvx`, so it isn't a project dependency. `--chromium PATH` uses a Chromium you already have instead of the one Playwright downloads.

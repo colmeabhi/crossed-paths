@@ -7,7 +7,7 @@ import screenshots
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
 STEP_KINDS = {"pick", "click", "toggle", "slider", "type", "follow", "unfollow", "tab", "page", "find_page",
-              "expect"}
+              "expect", "fill", "choose", "remember", "restore"}
 
 
 def _steps(kind):
@@ -17,12 +17,13 @@ def _steps(kind):
 
 def test_shot_list_in_order():
     assert [s["name"] for s in screenshots.SHOTS] == [
+        "uc01_signup_form", "uc01_signup_success", "uc01_signup_taken",
         "uc13_path_found", "uc13_no_path", "uc13_same_user", "uc13_reverse",
         "network_default", "network_scenes_on", "network_empty",
         "uc07_following", "uc07_followers", "uc09_suggestions",
         "uc05_follow_success", "uc05_follow_already", "uc05_follow_self", "uc06_unfollow",
         "uc08_mutuals", "uc10_all_users", "uc10_all_users_you",
-        "uc11_search", "uc11_search_none", "uc12_popular", "encounters",
+        "uc11_search", "uc11_search_none", "uc12_popular", "uc03_profile", "uc04_edit_profile", "encounters",
         "uc09_no_suggestions"]
 
 
@@ -32,10 +33,50 @@ def test_shot_names_are_unique():
 
 
 def test_shots_use_menu_pages_only():
-    # never the login or sign-up page, so no password box ends up in a report image
     assert {s["page"] for s in screenshots.SHOTS} == {
+        "Sign up", "My Profile",
         "Degrees of separation", "Network graph", "Following and followers", "Suggestions", "Search users",
         "Popular users", "Mutual connections", "All users", "Crossed paths"}
+
+
+def test_no_shot_shows_a_password():
+    # the report must not show passwords: the sign-up boxes only ever show dots, and nothing
+    # presses the "Show password" eye; the login page itself is never a shot
+    for shot in screenshots.SHOTS:
+        assert shot["page"] != "Log in", shot["name"]
+        for step in shot["steps"] + shot.get("undo", []):
+            assert step[:2] != ("click", "Show password"), step
+
+
+def test_sign_up_shots_are_taken_signed_out():
+    signed_out = [s["name"] for s in screenshots.shots_for(screenshots.SIGNED_OUT)]
+    assert signed_out == ["uc01_signup_form", "uc01_signup_success", "uc01_signup_taken"]
+    assert all(s["page"] == "Sign up" for s in screenshots.shots_for(screenshots.SIGNED_OUT))
+
+
+def test_only_the_success_shot_creates_an_account():
+    # every other shot reuses fixed names; the one that saves an account needs a fresh username
+    for shot in screenshots.SHOTS:
+        steps = shot["steps"]
+        if ("click", "Create account") in steps and ("expect", "Account created successfully!") in steps:
+            assert ("fill", "Username", screenshots.NEW_USER) in steps, shot["name"]
+
+
+def test_new_user_is_filled_in():
+    step = ("fill", "Username", screenshots.NEW_USER)
+    assert screenshots.fill_in(step, "new_1205") == ("fill", "Username", "new_1205")
+    assert screenshots.fill_in(("click", "Create account"), "new_1205") == ("click", "Create account")
+
+
+def test_every_profile_edit_is_put_back():
+    # like follow/unfollow: the script must leave Arya's profile the way it found it
+    for shot in screenshots.SHOTS:
+        if shot["page"] != "My Profile":
+            continue
+        for step in shot["steps"]:
+            if step[0] == "fill":
+                assert ("remember", step[1]) in shot["steps"], shot["name"]
+                assert ("restore", step[1]) in shot.get("undo", []), shot["name"]
 
 
 def test_shot_steps_use_known_actions():
@@ -63,6 +104,9 @@ def test_error_shots_check_their_message():
         "network_empty": "No links to show for Tyene Sand",
         "uc13_no_path": "No connection found within 4 hops.",
         "uc13_same_user": "That's the same person: 0 degrees.",
+        "uc01_signup_success": "Account created successfully!",
+        "uc01_signup_taken": "Username already exists.",
+        "uc04_edit_profile": "Profile updated successfully!",
     }
     shots = {s["name"]: s for s in screenshots.SHOTS}
     for name, text in expected.items():
