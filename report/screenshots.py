@@ -1,5 +1,5 @@
 """
-Take the report screenshots (UC-5 to UC-13, the network and Crossed paths pages) from the running app.
+Take the report screenshots (UC-1 and UC-3 to UC-13, the network and Crossed paths pages) from the running app.
 
     uv run python -m streamlit run app/Home.py                        # in one terminal
     uvx --with playwright python -m playwright install chromium       # once per machine
@@ -9,11 +9,15 @@ Playwright comes from uvx, so it is not a project dependency. The script logs in
 login page with --user/--password (any loaded user, with DEMO_PASSWORD from .env), then clicks
 through the sidebar like a person (opening a URL directly would start a new, logged-out session).
 
-Most shots are taken as arya_stark. uc09_no_suggestions needs someone who follows nobody, so it
-runs on its own: log in with --user will.
+Most shots are taken as arya_stark. The sign-up shots (UC-1) are taken first, before logging in,
+in the same run. uc09_no_suggestions needs someone who follows nobody, so it runs on its own: log
+in with --user will.
 
 Some shots write to the database: uc05_follow_success follows Beric Dondarrion and uc06_unfollow
-unfollows him again, so a full run leaves the data the way it found it.
+unfollows him again, and uc04_edit_profile puts Arya's bio back after its shot, so a full run
+leaves the data the way it found it. The one exception is uc01_signup_success, which has to create
+an account: it is named after --new-user (by default new_ and the date and time, so a rerun never
+clashes with the last one).
 PNGs (2x) go to report/screenshots/, which git ignores.
 """
 
@@ -21,14 +25,18 @@ import argparse
 import os
 import re
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(HERE, "screenshots")
 
 DEFAULT_USER = "arya_stark"      # who the shots are taken as, unless a shot says otherwise
 NO_FOLLOWS_USER = "will"         # follows nobody, so Suggestions shows its empty state
+SIGNED_OUT = "(signed out)"      # a shot's "user" for pages taken before logging in (Sign up)
+NEW_USER = "{new_user}"          # stands for --new-user in a step: the account uc01_signup_success creates
 
 SEPARATION, NETWORK = "Degrees of separation", "Network graph"
+SIGNUP, PROFILE = "Sign up", "My Profile"
 CONNECTIONS, SUGGESTIONS, SEARCH = "Following and followers", "Suggestions", "Search users"
 POPULAR, MUTUALS, ALL_USERS, ENCOUNTERS = "Popular users", "Mutual connections", "All users", "Crossed paths"
 
@@ -43,10 +51,30 @@ CROP_PAD = 12                   # px of space kept around cropped cards
 #            | ("follow", username) | ("unfollow", username)   (the button on that person's card)
 #            | ("tab", tab name) | ("page", number) (All users) | ("expect", text that must show)
 #            | ("find_page", text) (All users: step through the pages until the text shows)
-# Optional per shot: "user" (who must be logged in, default DEFAULT_USER),
+#            | ("fill", box label, text) (no Enter, which would submit a form) | ("choose", label, option)
+#            | ("remember", box label) | ("restore", box label) (put back what remember saw)
+# Optional per shot: "user" (who must be logged in, default DEFAULT_USER; SIGNED_OUT for Sign up),
+# "undo": steps run after the screenshot, to put the data back the way it was,
 # "cards": (first, last) to crop a long list to those cards (1-based; 1 keeps the page title), and
 # "cards_up_to": (text, n) to crop to the card showing the text and up to n - 1 cards before it.
 SHOTS = [
+    # UC-1, taken before logging in. The password boxes only ever show dots.
+    {"name": "uc01_signup_form", "page": SIGNUP, "user": SIGNED_OUT,
+     "steps": [("fill", "Full name", "Samwell Tarly"), ("fill", "Username", "samwell_reads"),
+               ("fill", "Email", "sam@citadel.example"), ("fill", "Password", "heartsbane"),
+               ("fill", "Confirm password", "heartsbane"), ("fill", "Bio (optional)", "Maester in training."),
+               ("choose", "Home region", "The Reach")]},
+    {"name": "uc01_signup_success", "page": SIGNUP, "user": SIGNED_OUT,
+     "steps": [("fill", "Full name", "Samwell Tarly"), ("fill", "Username", NEW_USER),
+               ("fill", "Email", "sam@citadel.example"), ("fill", "Password", "heartsbane"),
+               ("fill", "Confirm password", "heartsbane"), ("choose", "Home region", "The Reach"),
+               ("click", "Create account"), ("expect", "Account created successfully!")]},
+    {"name": "uc01_signup_taken", "page": SIGNUP, "user": SIGNED_OUT,
+     "steps": [("fill", "Full name", "Jon Snow"), ("fill", "Username", "jon_snow"),
+               ("fill", "Email", "jon@wall.example"), ("fill", "Password", "longclaw1"),
+               ("fill", "Confirm password", "longclaw1"), ("choose", "Home region", "The North"),
+               ("click", "Create account"), ("expect", "Username already exists.")]},
+
     {"name": "uc13_path_found", "page": SEPARATION,
      "steps": [("pick", "From", "tyene_sand"), ("pick", "To", "hodor"), ("click", "Find path"),
                ("expect", "Tyene Sand → Jaime Lannister → Jon Snow → Bran Stark → Hodor")]},
@@ -94,6 +122,12 @@ SHOTS = [
     {"name": "uc11_search_none", "page": SEARCH,
      "steps": [("type", "Name or username", "zzz"), ("expect", 'No users match "zzz".')]},
     {"name": "uc12_popular", "page": POPULAR, "steps": []},
+    {"name": "uc03_profile", "page": PROFILE, "steps": [("expect", "@arya_stark")]},
+    {"name": "uc04_edit_profile", "page": PROFILE,
+     "steps": [("remember", "Bio (optional)"), ("fill", "Bio (optional)", "A girl has no name."),
+               ("click", "Save changes"), ("expect", "Profile updated successfully!")],
+     "undo": [("restore", "Bio (optional)"), ("click", "Save changes"),
+              ("expect", "Profile updated successfully!")]},
     {"name": "encounters", "page": ENCOUNTERS, "steps": []},
     {"name": "uc09_no_suggestions", "page": SUGGESTIONS, "user": NO_FOLLOWS_USER,
      "steps": [("expect", "No suggestions yet."), ("expect", "See all popular users")]},
@@ -110,8 +144,16 @@ def needs_login(page_text):
 
 
 def shots_for(user, only=None):
-    """The shots to take while `user` is logged in, in SHOTS order. `only`: limit to these names."""
+    """The shots to take while `user` is logged in, in SHOTS order. `only`: limit to these names.
+
+    shots_for(SIGNED_OUT) gives the ones taken before logging in.
+    """
     return [s for s in SHOTS if s.get("user", DEFAULT_USER) == user and (not only or s["name"] in only)]
+
+
+def fill_in(step, new_user):
+    """The step with NEW_USER replaced by the --new-user username."""
+    return tuple(new_user if part == NEW_USER else part for part in step)
 
 
 def option_pattern(username):
@@ -157,10 +199,24 @@ def _card_button(page, username, button):
     return card.first.get_by_role("button", name=button, exact=True)
 
 
+_remembered = {}                  # box label -> what it held at a ("remember", label) step
+
+
 def _do(page, step):
     """Do one step from SHOTS in the browser."""
     kind = step[0]
-    if kind == "pick":
+    if kind in ("fill", "remember", "restore"):
+        # by label inside the main area, so "Password" is the box and not its "Show password" toggle
+        box = page.locator(MAIN).get_by_label(step[1], exact=True)
+        if kind == "remember":
+            _remembered[step[1]] = box.input_value()
+            return
+        box.fill(step[2] if kind == "fill" else _remembered[step[1]])
+    elif kind == "choose":
+        _widget(page, "stSelectbox", step[1]).click()
+        page.keyboard.type(step[2])                   # the list is long and only part of it is drawn
+        page.get_by_role("option", name=step[2], exact=True).click()
+    elif kind == "pick":
         box = _widget(page, "stSelectbox", step[1])
         box.click()
         page.keyboard.type(step[2])                   # search is loose: "jon_snow" also finds baby_jon_snow
@@ -213,10 +269,13 @@ def _do(page, step):
     page.wait_for_timeout(1200)                       # let Streamlit rerun
 
 
-def _open_page(page, title):
-    """Go Home and back so every widget starts fresh (Streamlit drops state of undrawn widgets)."""
+def _open_page(page, title, home="Home"):
+    """Go to `home` and back so every widget starts fresh (Streamlit drops state of undrawn widgets).
+
+    Signed out, the menu has no Home, so the sign-up shots pass home="Log in".
+    """
     nav = page.locator('[data-testid="stSidebarNav"]')
-    nav.get_by_text("Home", exact=True).click()
+    nav.get_by_text(home, exact=True).click()
     page.wait_for_timeout(800)
     nav.get_by_text(title, exact=True).click()
     page.get_by_role("heading", name=title).wait_for()
@@ -263,14 +322,19 @@ def main(argv=None):
     parser.add_argument("--only", help="comma-separated shot names to take (default: all of them)")
     parser.add_argument("--out", default=OUT_DIR)
     parser.add_argument("--chromium", help="path to a Chromium binary (optional)")
+    parser.add_argument("--new-user", default="new_" + time.strftime("%m%d%H%M%S"),
+                        help="username uc01_signup_success creates (default: new_ and the date and time)")
     args = parser.parse_args(argv)
 
     only = [n.strip() for n in args.only.split(",")] if args.only else None
     unknown = set(only or []) - {s["name"] for s in SHOTS}
     if unknown:
         sys.exit(f"No such shot: {', '.join(sorted(unknown))}")
-    shots = shots_for(args.as_user or args.user or DEFAULT_USER, only)
-    if not shots:
+    who = args.as_user or args.user or DEFAULT_USER
+    shots = shots_for(who, only)
+    # the sign-up shots come with the default user's run, taken before logging in
+    signed_out = shots_for(SIGNED_OUT, only) if who == DEFAULT_USER else []
+    if not (shots or signed_out):
         sys.exit("Nothing to take for that user. Shots and their users are listed in SHOTS.")
 
     # imported here, not at the top, so the tests can import this file without Playwright installed
@@ -285,6 +349,38 @@ def main(argv=None):
         page.goto(args.url)
         page.wait_for_selector('[data-testid="stApp"]')
         page.wait_for_timeout(2500)
+
+        def take(shot, home):
+            """Open the shot's page, do its steps, save it, then run its undo steps."""
+            try:
+                _open_page(page, shot["page"], home)
+                for step in shot["steps"]:
+                    _do(page, fill_in(step, args.new_user))
+                if shot["page"] == NETWORK:
+                    # building the graph can take a while on a cold cache: wait for it, or for the
+                    # "No links" message, before checking whether there is a graph to settle
+                    page.locator('iframe, [data-testid^="stAlert"]').first.wait_for(timeout=60000)
+                    if page.locator("iframe").count():
+                        page.wait_for_timeout(7000)   # let the graph layout settle
+                # the "Running... Stop" corner widget shows while a slow rerun is still going
+                page.wait_for_function(f"() => !document.querySelector('{STATUS}')", timeout=60000)
+                path = os.path.join(args.out, shot["name"] + ".png")
+                _save(page, shot, path)
+                print(path)
+                for step in shot.get("undo", []):
+                    _do(page, step)
+            except PlaywrightTimeout as e:
+                browser.close()
+                sys.exit(f"{shot['name']}: a step's element was not found ({e.message.splitlines()[0]})")
+            except RuntimeError as e:
+                browser.close()
+                sys.exit(f"{shot['name']}: {e}")
+
+        for shot in signed_out:
+            take(shot, "Log in")
+        if signed_out:
+            page.locator('[data-testid="stSidebarNav"]').get_by_text("Log in", exact=True).click()
+            page.wait_for_timeout(800)
         if needs_login(page.inner_text("body")):
             if not (args.user and args.password):
                 sys.exit(LOGIN_HINT)
@@ -298,27 +394,8 @@ def main(argv=None):
                 sys.exit("Login failed: check --user and --password.")
 
         for shot in shots:
-            try:
-                _open_page(page, shot["page"])
-                for step in shot["steps"]:
-                    _do(page, step)
-                if shot["page"] == NETWORK:
-                    # building the graph can take a while on a cold cache: wait for it, or for the
-                    # "No links" message, before checking whether there is a graph to settle
-                    page.locator('iframe, [data-testid^="stAlert"]').first.wait_for(timeout=60000)
-                    if page.locator("iframe").count():
-                        page.wait_for_timeout(7000)   # let the graph layout settle
-                # the "Running... Stop" corner widget shows while a slow rerun is still going
-                page.wait_for_function(f"() => !document.querySelector('{STATUS}')", timeout=60000)
-                path = os.path.join(args.out, shot["name"] + ".png")
-                _save(page, shot, path)
-                print(path)
-            except PlaywrightTimeout as e:
-                browser.close()
-                sys.exit(f"{shot['name']}: a step's element was not found ({e.message.splitlines()[0]})")
-            except RuntimeError as e:
-                browser.close()
-                sys.exit(f"{shot['name']}: {e}")
+            take(shot, "Home")
+
         browser.close()
 
 
