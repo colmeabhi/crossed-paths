@@ -42,14 +42,32 @@ CROP_PAD = 12                   # px of space kept around cropped cards
 #            | ("slider", label, value, minimum) | ("type", text box label, text)
 #            | ("follow", username) | ("unfollow", username)   (the button on that person's card)
 #            | ("tab", tab name) | ("page", number) (All users) | ("expect", text that must show)
+#            | ("expect_re", regex that must match somewhere on the page; ^ and $ match at each line)
 #            | ("find_page", text) (All users: step through the pages until the text shows)
 # Optional per shot: "user" (who must be logged in, default DEFAULT_USER),
 # "cards": (first, last) to crop a long list to those cards (1-based; 1 keeps the page title), and
 # "cards_up_to": (text, n) to crop to the card showing the text and up to n - 1 cards before it.
+def chain_pattern(first, last, hops):
+    """Regex for the Degrees of separation chain line: first → … → last with exactly `hops` arrows.
+
+    The middle names aren't fixed: several chains can tie for shortest, and which one Neo4j's
+    shortestPath returns depends on storage order. The heading "First → Last" has only one arrow,
+    so it can't match a longer chain.
+    """
+    middle = r"(?: → [^→\n]+)" + f"{{{hops - 1}}}"
+    return rf"^{re.escape(first)}{middle} → {re.escape(last)}$"
+
+
+def degrees_pattern(n):
+    """Regex for the "Degrees of separation" metric showing n (not the page title and its caption)."""
+    return rf"Degrees of separation\s*{n}(?!\d)"
+
+
 SHOTS = [
     {"name": "uc13_path_found", "page": SEPARATION,
      "steps": [("pick", "From", "tyene_sand"), ("pick", "To", "hodor"), ("click", "Find path"),
-               ("expect", "Tyene Sand → Jaime Lannister → Jon Snow → Bran Stark → Hodor")]},
+               # 16 chains tie at 4 hops and Neo4j may return any of them, so don't pin the middle names
+               ("expect_re", chain_pattern("Tyene Sand", "Hodor", 4)), ("expect_re", degrees_pattern(4))]},
     {"name": "uc13_no_path", "page": SEPARATION,
      "steps": [("pick", "From", "emily_bennett"), ("pick", "To", "bryan_gomez"), ("click", "Find path"),
                ("expect", "No connection found within 4 hops.")]},
@@ -59,7 +77,8 @@ SHOTS = [
     {"name": "uc13_reverse", "page": SEPARATION,
      "steps": [("pick", "From", "tyrion_lannister"), ("pick", "To", "allison_hill"), ("click", "Find path"),
                ("click", "Check the reverse direction"),
-               ("expect", "Allison Hill → Oberyn Martell → Tyrion Lannister")]},
+               ("expect_re", chain_pattern("Allison Hill", "Tyrion Lannister", 2)),
+               ("expect_re", degrees_pattern(2))]},
     {"name": "network_default", "page": NETWORK,
      "steps": [("pick", "Whose network", "jon_snow")]},
     {"name": "network_scenes_on", "page": NETWORK,
@@ -144,6 +163,13 @@ def window_up_to(card, n):
     return max(1, card - n + 1), card
 
 
+def page_shows(step, page_text):
+    """True when an ("expect", text) or ("expect_re", regex) step is satisfied by the page text."""
+    if step[0] == "expect_re":
+        return re.search(step[1], page_text, re.MULTILINE) is not None
+    return step[1] in page_text
+
+
 def _widget(page, testid, label):
     """Find a Streamlit widget by its type (like "stSelectbox") and the label shown above it."""
     return page.locator(f'[data-testid="{testid}"]').filter(has_text=label).first
@@ -203,13 +229,14 @@ def _do(page, step):
             if step[1] in page.locator(MAIN).inner_text():
                 return
         raise RuntimeError(f'"{step[1]}" is not on any of the {pages} pages')
-    elif kind == "expect":
+    elif kind in ("expect", "expect_re"):
         # a check, not an action: stop rather than save a shot of the wrong state (or the wrong user)
         for _ in range(10):
-            if step[1] in page.locator(MAIN).inner_text():
+            if page_shows(step, page.locator(MAIN).inner_text()):
                 return
             page.wait_for_timeout(500)
-        raise RuntimeError(f'expected "{step[1]}" on the page')
+        what = "text" if kind == "expect" else "a match for"
+        raise RuntimeError(f'expected {what} "{step[1]}" on the page')
     page.wait_for_timeout(1200)                       # let Streamlit rerun
 
 
