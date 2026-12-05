@@ -120,3 +120,20 @@ def test_signup_page_never_shows_a_password(fake):
     at = submit(signup_page())
     shown = " ".join(m.value for kind in ("markdown", "success", "error", "caption") for m in getattr(at, kind))
     assert "heartsbane" not in shown and "$2b$" not in shown
+
+
+def test_username_is_saved_lowercase_like_login_reads_it(fake):
+    # the login page lowercases what is typed, so "Sam_Tarly" has to be stored as sam_tarly
+    at = submit(signup_page(), signup_username="  Sam_Tarly ")
+    assert [c["username"] for c in fake.created] == ["sam_tarly"]
+    assert at.error == []
+
+
+def test_taken_username_in_other_case_is_still_taken(fake):
+    at = submit(signup_page(), signup_username="Jon_Snow")
+    assert [e.value for e in at.error] == ["Username already exists."]
+
+
+def test_bad_username_message_matches_what_is_allowed(fake):
+    at = submit(signup_page(), signup_username="sam-tarly")
+    assert [e.value for e in at.error] == ["Username can only use letters, numbers and underscores."]

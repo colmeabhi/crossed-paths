@@ -86,9 +86,9 @@ def test_every_signup_field_is_required(field):
     assert signup(**{field: "" if field != "home_location" else None}) == "Please complete all required fields."
 
 
-@pytest.mark.parametrize("username", ["sam tarly", "sam-tarly", "sam.tarly", "Sam_Tarly", "sám"])
-def test_username_only_lowercase_letters_digits_underscores(username):
-    assert "Username must contain only" in signup(username=username)
+@pytest.mark.parametrize("username", ["sam tarly", "sam-tarly", "sam.tarly", "sám", "sam!"])
+def test_username_only_letters_digits_underscores(username):
+    assert signup(username=username) == "Username can only use letters, numbers and underscores."
 
 
 @pytest.mark.parametrize("email", ["sam", "sam@citadel", "@citadel.example", "sam @citadel.example"])
@@ -114,7 +114,7 @@ def test_passwords_must_match():
 
 def test_signup_reports_the_first_problem_in_form_order():
     assert signup(username="Bad Name", email="nope", password="x") == \
-        "Username must contain only lowercase letters, numbers and underscores."
+        "Username can only use letters, numbers and underscores."
 
 
 def test_profile_checks():

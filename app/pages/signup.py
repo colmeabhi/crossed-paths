@@ -67,7 +67,8 @@ with st.container(border=True):
 
     if submitted:
         name = name.strip()
-        username = username.strip()
+        # login lowercases whatever is typed, so store usernames the same way
+        username = username.strip().lower()
         email = email.strip()
         bio = bio.strip()
 

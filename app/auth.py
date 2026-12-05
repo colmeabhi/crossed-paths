@@ -37,13 +37,13 @@ def authenticate(username, password):
 def signup_error(name, username, email, password, confirm_password, home_location):
     """UC-1. The message to show for a sign-up form, or None when it can be saved.
 
-    Pass the values already stripped of spaces (not the passwords). Checks run in form order,
+    Pass the values already stripped of spaces (not the passwords), and the username lowercased. Checks run in form order,
     so the user fixes one problem at a time.
     """
     if not all([name, username, email, password, confirm_password, home_location]):
         return "Please complete all required fields."
     if not USERNAME_PATTERN.fullmatch(username):
-        return "Username must contain only lowercase letters, numbers and underscores."
+        return "Username can only use letters, numbers and underscores."
     if not EMAIL_PATTERN.fullmatch(email):
         return "Please enter a valid email address."
     if len(password) < MIN_PASSWORD:
