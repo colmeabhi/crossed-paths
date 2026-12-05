@@ -1,8 +1,7 @@
 
-import re
 import streamlit as st
 import db
-from auth import hash_password
+from auth import hash_password, signup_error
 
 
 # Clear the form after successful registration.
@@ -72,33 +71,11 @@ with st.container(border=True):
         email = email.strip()
         bio = bio.strip()
 
-        # Validate required fields.
-        if not all([
-            name, username, email, password,
-            confirm_password, home_location
-        ]):
-            st.error("Please complete all required fields.")
+        error = signup_error(name, username, email, password,
+                             confirm_password, home_location)
 
-        # Validate username format.
-        elif not re.fullmatch(r"[a-z0-9_]+", username):
-            st.error(
-                "Username must contain only lowercase "
-                "letters, numbers and underscores."
-            )
-
-        # Validate email format.
-        elif not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-            st.error("Please enter a valid email address.")
-
-        # Validate password.
-        elif len(password) < 8:
-            st.error("Password must be at least 8 characters long.")
-
-        elif len(password.encode("utf-8")) > 72:
-            st.error("Password must not exceed 72 bytes.")
-
-        elif password != confirm_password:
-            st.error("Passwords do not match.")
+        if error:
+            st.error(error)
 
         else:
             # Hash the password before passing it to the database.

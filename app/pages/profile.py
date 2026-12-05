@@ -1,8 +1,7 @@
 
-import re
 import streamlit as st
 import db
-from auth import require_login
+from auth import profile_error, require_login
 from user_card import avatar_html
 
 
@@ -91,12 +90,10 @@ if submitted:
     email = email.strip()
     bio = bio.strip()
 
-    # Validate the updated information.
-    if not name or not email:
-        st.error("Name and email are required.")
+    error = profile_error(name, email)
 
-    elif not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        st.error("Please enter a valid email address.")
+    if error:
+        st.error(error)
 
     else:
         updated = db.update_profile(

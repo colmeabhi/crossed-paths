@@ -65,3 +65,60 @@ def test_logged_out_page_stops_instead_of_rerunning_forever(page):
     at.run()
     assert not at.exception, at.exception
     assert [w.value for w in at.warning] == ["Log in first."]
+
+
+# ---- sign-up and profile checks ----
+
+GOOD = {"name": "Sam Tarly", "username": "sam_tarly", "email": "sam@citadel.example",
+        "password": "heartsbane", "confirm_password": "heartsbane", "home_location": "The Reach"}
+
+
+def signup(**changes):
+    return auth.signup_error(**{**GOOD, **changes})
+
+
+def test_good_signup_has_no_error():
+    assert signup() is None
+
+
+@pytest.mark.parametrize("field", list(GOOD))
+def test_every_signup_field_is_required(field):
+    assert signup(**{field: "" if field != "home_location" else None}) == "Please complete all required fields."
+
+
+@pytest.mark.parametrize("username", ["sam tarly", "sam-tarly", "sam.tarly", "Sam_Tarly", "sám"])
+def test_username_only_lowercase_letters_digits_underscores(username):
+    assert "Username must contain only" in signup(username=username)
+
+
+@pytest.mark.parametrize("email", ["sam", "sam@citadel", "@citadel.example", "sam @citadel.example"])
+def test_bad_emails_are_refused(email):
+    assert signup(email=email) == "Please enter a valid email address."
+
+
+def test_short_password_is_refused():
+    assert signup(password="seven77", confirm_password="seven77") == \
+        "Password must be at least 8 characters long."
+
+
+def test_password_over_72_bytes_is_refused():
+    # 25 dragons are 100 bytes but only 25 characters: bcrypt would silently drop the end
+    long = "🐉" * 25
+    assert signup(password=long, confirm_password=long) == "Password must not exceed 72 bytes."
+    assert signup(password="a" * 72, confirm_password="a" * 72) is None
+
+
+def test_passwords_must_match():
+    assert signup(confirm_password="heartsbanE") == "Passwords do not match."
+
+
+def test_signup_reports_the_first_problem_in_form_order():
+    assert signup(username="Bad Name", email="nope", password="x") == \
+        "Username must contain only lowercase letters, numbers and underscores."
+
+
+def test_profile_checks():
+    assert auth.profile_error("Arya Stark", "arya@winterfell.example") is None
+    assert auth.profile_error("", "arya@winterfell.example") == "Name and email are required."
+    assert auth.profile_error("Arya Stark", "") == "Name and email are required."
+    assert auth.profile_error("Arya Stark", "no-at-sign") == "Please enter a valid email address."
