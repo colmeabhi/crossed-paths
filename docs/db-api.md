@@ -20,7 +20,7 @@ The course use-case number (UC-n) is shown next to each function. See [requireme
 
 ## UC-1 to UC-4: accounts
 
-Queries only. Password hashing (bcrypt) and sessions belong to the auth code.
+Queries only. Password hashing (bcrypt), the form checks and sessions are in `app/auth.py`, used by the Sign up, Log in and My Profile pages.
 
 | UC | Function | Returns | Notes |
 |---|---|---|---|
@@ -31,17 +31,23 @@ Queries only. Password hashing (bcrypt) and sessions belong to the auth code.
 | – | `list_locations()` | `list[str]` | Sorted region names for the registration dropdown. |
 
 ```python
-# auth code sketch
-hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-if not db.create_user(username, name, email, hashed, bio=bio, home_location=region):
-    st.error("That username is already taken.")
+# how the pages use them (app/pages/signup.py, login.py, profile.py)
+import auth
 
-stored = db.get_password_hash(username)
-if stored and bcrypt.checkpw(password.encode(), stored.encode()):
+error = auth.signup_error(name, username, email, password, confirm, region)   # None when OK
+if error is None and not db.create_user(username, name, email, auth.hash_password(password),
+                                        bio=bio, home_location=region):
+    st.error("Username already exists.")
+
+if auth.authenticate(username, password):          # db.get_password_hash + bcrypt.checkpw
     st.session_state["username"] = username
-else:
-    st.error("Wrong username or password.")
+
+me = auth.require_login()                           # on every logged-in page; stops if nobody is
+if auth.profile_error(name, email) is None:
+    db.update_profile(me, name, email, bio)
 ```
+
+Usernames are stored lowercase: sign-up and login both lowercase what is typed.
 
 ## UC-5 to UC-8: following
 

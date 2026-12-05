@@ -34,5 +34,5 @@ For running the project, see the [root README](../README.md).
 | Area | Files |
 |---|---|
 | Data pipeline + graph back end | `pipeline/`, `app/db.py`, `tests/` |
-| Auth (bcrypt, sessions, register/login pages) | auth code calling `app/db.py` account functions |
-| UI pages + network visualization | `app/Home.py`, `app/pages/` (planned) |
+| Auth (bcrypt, sessions, sign-up / login / profile pages) | `app/auth.py`, `app/pages/login.py`, `signup.py`, `profile.py` |
+| UI pages + network visualization | `app/Home.py`, the other `app/pages/`, `app/viz.py`, `app/user_card.py` |
