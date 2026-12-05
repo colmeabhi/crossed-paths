@@ -19,6 +19,7 @@ def _steps(kind):
 def test_shot_list_in_order():
     assert [s["name"] for s in screenshots.SHOTS] == [
         "uc01_signup_form", "uc01_signup_success", "uc01_signup_taken",
+        "uc02_login_form", "uc02_login_wrong_password", "uc02_login_home",
         "uc13_path_found", "uc13_no_path", "uc13_same_user", "uc13_reverse",
         "network_default", "network_scenes_on", "network_empty",
         "uc07_following", "uc07_followers", "uc09_suggestions",
@@ -35,24 +36,49 @@ def test_shot_names_are_unique():
 
 def test_shots_use_menu_pages_only():
     assert {s["page"] for s in screenshots.SHOTS} == {
-        "Sign up", "My Profile",
+        "Log in", "Sign up", "Home", "My Profile",
         "Degrees of separation", "Network graph", "Following and followers", "Suggestions", "Search users",
         "Popular users", "Mutual connections", "All users", "Crossed paths"}
 
 
 def test_no_shot_shows_a_password():
-    # the report must not show passwords: the sign-up boxes only ever show dots, and nothing
-    # presses the "Show password" eye; the login page itself is never a shot
+    # the report must not show passwords: password boxes only ever show dots, and nothing
+    # presses the "Show password" eye
     for shot in screenshots.SHOTS:
-        assert shot["page"] != "Log in", shot["name"]
         for step in shot["steps"] + shot.get("undo", []):
             assert step[:2] != ("click", "Show password"), step
 
 
-def test_sign_up_shots_are_taken_signed_out():
+def test_only_the_login_form_shot_types_the_real_password():
+    # the real password goes in one box, on a shot that never submits it; every other
+    # password box gets a made-up one
+    uses_it = [s["name"] for s in screenshots.SHOTS
+               if any(screenshots.PASSWORD in step for step in s["steps"] + s.get("undo", []))]
+    assert uses_it == ["uc02_login_form"]
+    form = next(s for s in screenshots.SHOTS if s["name"] == "uc02_login_form")
+    assert ("fill", "Password", screenshots.PASSWORD) in form["steps"]
+    assert not any(step[0] == "click" for step in form["steps"])
+
+
+def test_sign_up_and_login_shots_are_taken_signed_out():
     signed_out = [s["name"] for s in screenshots.shots_for(screenshots.SIGNED_OUT)]
-    assert signed_out == ["uc01_signup_form", "uc01_signup_success", "uc01_signup_taken"]
-    assert all(s["page"] == "Sign up" for s in screenshots.shots_for(screenshots.SIGNED_OUT))
+    assert signed_out == ["uc01_signup_form", "uc01_signup_success", "uc01_signup_taken",
+                          "uc02_login_form", "uc02_login_wrong_password"]
+    assert {s["page"] for s in screenshots.shots_for(screenshots.SIGNED_OUT)} == {"Sign up", "Log in"}
+
+
+def test_home_shot_comes_first_after_logging_in():
+    # uc02_login_home is the page the login lands on, so it's the first shot taken logged in
+    first = screenshots.shots_for(screenshots.DEFAULT_USER)[0]
+    assert first["name"] == "uc02_login_home"
+    assert first["page"] == "Home" and first["heading"] == "ENCORE: Crossed Paths"
+    assert ("expect", "Welcome, Arya Stark!") in first["steps"]
+
+
+def test_every_shot_names_a_heading_only_when_it_differs():
+    for shot in screenshots.SHOTS:
+        if "heading" in shot:
+            assert shot["heading"] != shot["page"], shot["name"]
 
 
 def test_only_the_success_shot_creates_an_account():
@@ -67,6 +93,47 @@ def test_new_user_is_filled_in():
     step = ("fill", "Username", screenshots.NEW_USER)
     assert screenshots.fill_in(step, "new_1205") == ("fill", "Username", "new_1205")
     assert screenshots.fill_in(("click", "Create account"), "new_1205") == ("click", "Create account")
+
+
+def test_password_is_filled_in():
+    step = ("fill", "Password", screenshots.PASSWORD)
+    assert screenshots.fill_in(step, "new_1205", "s3cret-pw") == ("fill", "Password", "s3cret-pw")
+    assert screenshots.fill_in(("fill", "Password", "not-her-password"), "new_1205") ==         ("fill", "Password", "not-her-password")
+
+
+def test_password_step_needs_the_password():
+    import pytest
+    with pytest.raises(RuntimeError, match="--password"):
+        screenshots.fill_in(("fill", "Password", screenshots.PASSWORD), "new_1205")
+
+
+def test_wrong_password_never_matches_the_real_one():
+    # the refused-login shot only works if the password it types is wrong, whatever --password is
+    step = ("fill", "Password", screenshots.WRONG_PASSWORD)
+    for real in ["s3cret-pw", "not-her-password", "x", "not-not-x"]:
+        typed = screenshots.fill_in(step, "new_1205", real)[2]
+        assert typed != real and typed != screenshots.WRONG_PASSWORD
+
+
+def test_refused_login_shot_types_the_wrong_password():
+    shot = next(s for s in screenshots.SHOTS if s["name"] == "uc02_login_wrong_password")
+    assert ("fill", "Password", screenshots.WRONG_PASSWORD) in shot["steps"]
+
+
+def test_wrong_password_step_needs_the_password():
+    import pytest
+    with pytest.raises(RuntimeError, match="--password"):
+        screenshots.fill_in(("fill", "Password", screenshots.WRONG_PASSWORD), "new_1205")
+
+
+def test_as_has_to_match_the_login_user():
+    import pytest
+    assert screenshots.logged_in_user(None) == screenshots.DEFAULT_USER
+    assert screenshots.logged_in_user("will") == "will"
+    assert screenshots.logged_in_user(None, "will") == "will"
+    assert screenshots.logged_in_user("Arya_Stark ", "arya_stark") == "arya_stark"   # login lowercases
+    with pytest.raises(ValueError, match="--as"):
+        screenshots.logged_in_user("will", "arya_stark")
 
 
 def test_every_profile_edit_is_put_back():
@@ -107,6 +174,7 @@ def test_error_shots_check_their_message():
         "uc13_same_user": "That's the same person: 0 degrees.",
         "uc01_signup_success": "Account created successfully!",
         "uc01_signup_taken": "Username already exists.",
+        "uc02_login_wrong_password": "Wrong username or password.",
         "uc04_edit_profile": "Profile updated successfully!",
     }
     shots = {s["name"]: s for s in screenshots.SHOTS}

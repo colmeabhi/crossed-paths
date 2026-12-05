@@ -1,5 +1,5 @@
 """
-Take the report screenshots (UC-1 and UC-3 to UC-13, the network and Crossed paths pages) from the running app.
+Take the report screenshots (UC-1 to UC-13, the network and Crossed paths pages) from the running app.
 
     uv run python -m streamlit run app/Home.py                        # in one terminal
     uvx --with playwright python -m playwright install chromium       # once per machine
@@ -9,8 +9,8 @@ Playwright comes from uvx, so it is not a project dependency. The script logs in
 login page with --user/--password (any loaded user, with DEMO_PASSWORD from .env), then clicks
 through the sidebar like a person (opening a URL directly would start a new, logged-out session).
 
-Most shots are taken as arya_stark. The sign-up shots (UC-1) are taken first, before logging in,
-in the same run. uc09_no_suggestions needs someone who follows nobody, so it runs on its own: log
+Most shots are taken as arya_stark. The sign-up and login shots (UC-1, UC-2) are taken first, before
+logging in, in the same run; uc02_login_home is the Home page right after the script logs in. uc09_no_suggestions needs someone who follows nobody, so it runs on its own: log
 in with --user will.
 
 Some shots write to the database: uc05_follow_success follows Beric Dondarrion and uc06_unfollow
@@ -34,9 +34,11 @@ DEFAULT_USER = "arya_stark"      # who the shots are taken as, unless a shot say
 NO_FOLLOWS_USER = "will"         # follows nobody, so Suggestions shows its empty state
 SIGNED_OUT = "(signed out)"      # a shot's "user" for pages taken before logging in (Sign up)
 NEW_USER = "{new_user}"          # stands for --new-user in a step: the account uc01_signup_success creates
+PASSWORD = "{password}"          # stands for --password in a step (the login form shot; the box shows only dots)
+WRONG_PASSWORD = "{wrong_password}"  # stands for a password that is never --password (the refused login shot)
 
 SEPARATION, NETWORK = "Degrees of separation", "Network graph"
-SIGNUP, PROFILE = "Sign up", "My Profile"
+LOGIN, SIGNUP, HOME, PROFILE = "Log in", "Sign up", "Home", "My Profile"
 CONNECTIONS, SUGGESTIONS, SEARCH = "Following and followers", "Suggestions", "Search users"
 POPULAR, MUTUALS, ALL_USERS, ENCOUNTERS = "Popular users", "Mutual connections", "All users", "Crossed paths"
 
@@ -54,7 +56,8 @@ CROP_PAD = 12                   # px of space kept around cropped cards
 #            | ("find_page", text) (All users: step through the pages until the text shows)
 #            | ("fill", box label, text) (no Enter, which would submit a form) | ("choose", label, option)
 #            | ("remember", box label) | ("restore", box label) (put back what remember saw)
-# Optional per shot: "user" (who must be logged in, default DEFAULT_USER; SIGNED_OUT for Sign up),
+# Optional per shot: "user" (who must be logged in, default DEFAULT_USER; SIGNED_OUT for Sign up and Log in),
+# "heading": the page's title when it isn't the menu label (Home's title is the app name),
 # "undo": steps run after the screenshot, to put the data back the way it was,
 # "cards": (first, last) to crop a long list to those cards (1-based; 1 keeps the page title), and
 # "cards_up_to": (text, n) to crop to the card showing the text and up to n - 1 cards before it.
@@ -91,6 +94,16 @@ SHOTS = [
                ("fill", "Email", "jon@wall.example"), ("fill", "Password", "longclaw1"),
                ("fill", "Confirm password", "longclaw1"), ("choose", "Home region", "The North"),
                ("click", "Create account"), ("expect", "Username already exists.")]},
+
+    # UC-2, also signed out. The form shot fills in the real login but doesn't press Log in: the
+    # script's own login does that right after, and uc02_login_home shows where it lands.
+    {"name": "uc02_login_form", "page": LOGIN, "user": SIGNED_OUT,
+     "steps": [("fill", "Username", DEFAULT_USER), ("fill", "Password", PASSWORD)]},
+    {"name": "uc02_login_wrong_password", "page": LOGIN, "user": SIGNED_OUT,
+     "steps": [("fill", "Username", DEFAULT_USER), ("fill", "Password", WRONG_PASSWORD),
+               ("click", "Log in"), ("expect", "Wrong username or password.")]},
+    {"name": "uc02_login_home", "page": HOME, "heading": "ENCORE: Crossed Paths",
+     "steps": [("expect", "Welcome, Arya Stark!"), ("expect", "@arya_stark")]},
 
     {"name": "uc13_path_found", "page": SEPARATION,
      "steps": [("pick", "From", "tyene_sand"), ("pick", "To", "hodor"), ("click", "Find path"),
@@ -170,9 +183,30 @@ def shots_for(user, only=None):
     return [s for s in SHOTS if s.get("user", DEFAULT_USER) == user and (not only or s["name"] in only)]
 
 
-def fill_in(step, new_user):
-    """The step with NEW_USER replaced by the --new-user username."""
-    return tuple(new_user if part == NEW_USER else part for part in step)
+def wrong_password(password):
+    """A password that can't be the real one: the real one with "not-" in front."""
+    return "not-" + password
+
+
+def fill_in(step, new_user, password=None):
+    """The step with NEW_USER replaced by the --new-user username, PASSWORD by --password and
+    WRONG_PASSWORD by a password that differs from --password."""
+    if (PASSWORD in step or WRONG_PASSWORD in step) and not password:
+        raise RuntimeError("this shot types a login password: pass --password")
+    swap = {NEW_USER: new_user, PASSWORD: password,
+            WRONG_PASSWORD: wrong_password(password) if password else None}
+    return tuple(swap.get(part, part) if isinstance(part, str) else part for part in step)
+
+
+def logged_in_user(user, as_user=None):
+    """Who the shots are taken as. The script always logs in as --user, so --as has to match it
+    (a mismatch would check one user's pages against another user's names). Lowercased, like login."""
+    user = user.strip().lower() if user else None
+    as_user = as_user.strip().lower() if as_user else None
+    if user and as_user and user != as_user:
+        raise ValueError(f"--as {as_user} doesn't match --user {user}: the script logs in as --user, "
+                         "so leave --as out")
+    return as_user or user or DEFAULT_USER
 
 
 def option_pattern(username):
@@ -296,16 +330,17 @@ def _do(page, step):
     page.wait_for_timeout(1200)                       # let Streamlit rerun
 
 
-def _open_page(page, title, home="Home"):
+def _open_page(page, title, home="Home", heading=None):
     """Go to `home` and back so every widget starts fresh (Streamlit drops state of undrawn widgets).
 
-    Signed out, the menu has no Home, so the sign-up shots pass home="Log in".
+    Signed out, the menu has no Home, so the sign-up and login shots pass home="Log in". `heading`
+    is the title to wait for when it isn't the menu label.
     """
     nav = page.locator('[data-testid="stSidebarNav"]')
     nav.get_by_text(home, exact=True).click()
     page.wait_for_timeout(800)
     nav.get_by_text(title, exact=True).click()
-    page.get_by_role("heading", name=title).wait_for()
+    page.get_by_role("heading", name=heading or title).wait_for()
     page.wait_for_timeout(800)
 
 
@@ -345,7 +380,7 @@ def main(argv=None):
     parser.add_argument("--password")
     parser.add_argument("--as", dest="as_user",
                         help=f"who is logged in (default: --user, else {DEFAULT_USER}); "
-                             "only that user's shots are taken")
+                             "only that user's shots are taken. Must match --user if both are given")
     parser.add_argument("--only", help="comma-separated shot names to take (default: all of them)")
     parser.add_argument("--out", default=OUT_DIR)
     parser.add_argument("--chromium", help="path to a Chromium binary (optional)")
@@ -357,7 +392,10 @@ def main(argv=None):
     unknown = set(only or []) - {s["name"] for s in SHOTS}
     if unknown:
         sys.exit(f"No such shot: {', '.join(sorted(unknown))}")
-    who = args.as_user or args.user or DEFAULT_USER
+    try:
+        who = logged_in_user(args.user, args.as_user)
+    except ValueError as e:
+        sys.exit(str(e))
     shots = shots_for(who, only)
     # the sign-up shots come with the default user's run, taken before logging in
     signed_out = shots_for(SIGNED_OUT, only) if who == DEFAULT_USER else []
@@ -380,9 +418,9 @@ def main(argv=None):
         def take(shot, home):
             """Open the shot's page, do its steps, save it, then run its undo steps."""
             try:
-                _open_page(page, shot["page"], home)
+                _open_page(page, shot["page"], home, shot.get("heading"))
                 for step in shot["steps"]:
-                    _do(page, fill_in(step, args.new_user))
+                    _do(page, fill_in(step, args.new_user, args.password))
                 if shot["page"] == NETWORK:
                     # building the graph can take a while on a cold cache: wait for it, or for the
                     # "No links" message, before checking whether there is a graph to settle
