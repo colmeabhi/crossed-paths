@@ -2,7 +2,7 @@
 
 ## Setup
 
-Follow the [root README](../README.md). After `uv run pytest` shows **247 passed** (Neo4j running and loaded), you're ready. Without Graphviz you'll see **246 passed, 1 skipped** instead, which is fine: only the report diagram script needs Graphviz, not the app. Without Neo4j the 28 database tests are skipped too.
+Follow the [root README](../README.md). After `uv run pytest` shows **251 passed** (Neo4j running and loaded), you're ready. Without Graphviz you'll see **250 passed, 1 skipped** instead, which is fine: only the report diagram script needs Graphviz, not the app. Without Neo4j the 28 database tests are skipped too.
 
 ## Rules
 

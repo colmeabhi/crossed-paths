@@ -107,6 +107,35 @@ def test_password_step_needs_the_password():
         screenshots.fill_in(("fill", "Password", screenshots.PASSWORD), "new_1205")
 
 
+def test_wrong_password_never_matches_the_real_one():
+    # the refused-login shot only works if the password it types is wrong, whatever --password is
+    step = ("fill", "Password", screenshots.WRONG_PASSWORD)
+    for real in ["s3cret-pw", "not-her-password", "x", "not-not-x"]:
+        typed = screenshots.fill_in(step, "new_1205", real)[2]
+        assert typed != real and typed != screenshots.WRONG_PASSWORD
+
+
+def test_refused_login_shot_types_the_wrong_password():
+    shot = next(s for s in screenshots.SHOTS if s["name"] == "uc02_login_wrong_password")
+    assert ("fill", "Password", screenshots.WRONG_PASSWORD) in shot["steps"]
+
+
+def test_wrong_password_step_needs_the_password():
+    import pytest
+    with pytest.raises(RuntimeError, match="--password"):
+        screenshots.fill_in(("fill", "Password", screenshots.WRONG_PASSWORD), "new_1205")
+
+
+def test_as_has_to_match_the_login_user():
+    import pytest
+    assert screenshots.logged_in_user(None) == screenshots.DEFAULT_USER
+    assert screenshots.logged_in_user("will") == "will"
+    assert screenshots.logged_in_user(None, "will") == "will"
+    assert screenshots.logged_in_user("Arya_Stark ", "arya_stark") == "arya_stark"   # login lowercases
+    with pytest.raises(ValueError, match="--as"):
+        screenshots.logged_in_user("will", "arya_stark")
+
+
 def test_every_profile_edit_is_put_back():
     # like follow/unfollow: the script must leave Arya's profile the way it found it
     for shot in screenshots.SHOTS:

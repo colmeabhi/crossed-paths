@@ -35,6 +35,7 @@ NO_FOLLOWS_USER = "will"         # follows nobody, so Suggestions shows its empt
 SIGNED_OUT = "(signed out)"      # a shot's "user" for pages taken before logging in (Sign up)
 NEW_USER = "{new_user}"          # stands for --new-user in a step: the account uc01_signup_success creates
 PASSWORD = "{password}"          # stands for --password in a step (the login form shot; the box shows only dots)
+WRONG_PASSWORD = "{wrong_password}"  # stands for a password that is never --password (the refused login shot)
 
 SEPARATION, NETWORK = "Degrees of separation", "Network graph"
 LOGIN, SIGNUP, HOME, PROFILE = "Log in", "Sign up", "Home", "My Profile"
@@ -99,7 +100,7 @@ SHOTS = [
     {"name": "uc02_login_form", "page": LOGIN, "user": SIGNED_OUT,
      "steps": [("fill", "Username", DEFAULT_USER), ("fill", "Password", PASSWORD)]},
     {"name": "uc02_login_wrong_password", "page": LOGIN, "user": SIGNED_OUT,
-     "steps": [("fill", "Username", DEFAULT_USER), ("fill", "Password", "not-her-password"),
+     "steps": [("fill", "Username", DEFAULT_USER), ("fill", "Password", WRONG_PASSWORD),
                ("click", "Log in"), ("expect", "Wrong username or password.")]},
     {"name": "uc02_login_home", "page": HOME, "heading": "ENCORE: Crossed Paths",
      "steps": [("expect", "Welcome, Arya Stark!"), ("expect", "@arya_stark")]},
@@ -182,11 +183,30 @@ def shots_for(user, only=None):
     return [s for s in SHOTS if s.get("user", DEFAULT_USER) == user and (not only or s["name"] in only)]
 
 
+def wrong_password(password):
+    """A password that can't be the real one: the real one with "not-" in front."""
+    return "not-" + password
+
+
 def fill_in(step, new_user, password=None):
-    """The step with NEW_USER replaced by the --new-user username and PASSWORD by --password."""
-    if PASSWORD in step and not password:
-        raise RuntimeError("this shot types the login password: pass --password")
-    return tuple(new_user if part == NEW_USER else password if part == PASSWORD else part for part in step)
+    """The step with NEW_USER replaced by the --new-user username, PASSWORD by --password and
+    WRONG_PASSWORD by a password that differs from --password."""
+    if (PASSWORD in step or WRONG_PASSWORD in step) and not password:
+        raise RuntimeError("this shot types a login password: pass --password")
+    swap = {NEW_USER: new_user, PASSWORD: password,
+            WRONG_PASSWORD: wrong_password(password) if password else None}
+    return tuple(swap.get(part, part) if isinstance(part, str) else part for part in step)
+
+
+def logged_in_user(user, as_user=None):
+    """Who the shots are taken as. The script always logs in as --user, so --as has to match it
+    (a mismatch would check one user's pages against another user's names). Lowercased, like login."""
+    user = user.strip().lower() if user else None
+    as_user = as_user.strip().lower() if as_user else None
+    if user and as_user and user != as_user:
+        raise ValueError(f"--as {as_user} doesn't match --user {user}: the script logs in as --user, "
+                         "so leave --as out")
+    return as_user or user or DEFAULT_USER
 
 
 def option_pattern(username):
@@ -360,7 +380,7 @@ def main(argv=None):
     parser.add_argument("--password")
     parser.add_argument("--as", dest="as_user",
                         help=f"who is logged in (default: --user, else {DEFAULT_USER}); "
-                             "only that user's shots are taken")
+                             "only that user's shots are taken. Must match --user if both are given")
     parser.add_argument("--only", help="comma-separated shot names to take (default: all of them)")
     parser.add_argument("--out", default=OUT_DIR)
     parser.add_argument("--chromium", help="path to a Chromium binary (optional)")
@@ -372,7 +392,10 @@ def main(argv=None):
     unknown = set(only or []) - {s["name"] for s in SHOTS}
     if unknown:
         sys.exit(f"No such shot: {', '.join(sorted(unknown))}")
-    who = args.as_user or args.user or DEFAULT_USER
+    try:
+        who = logged_in_user(args.user, args.as_user)
+    except ValueError as e:
+        sys.exit(str(e))
     shots = shots_for(who, only)
     # the sign-up shots come with the default user's run, taken before logging in
     signed_out = shots_for(SIGNED_OUT, only) if who == DEFAULT_USER else []
