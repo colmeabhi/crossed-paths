@@ -111,6 +111,7 @@ Some pairs have more than one shortest chain of the same length (Hot Pie can als
 | Shots | What they show |
 |---|---|
 | `uc01_signup_form`, `uc01_signup_success`, `uc01_signup_taken` | UC-1: a filled-in Sign up form (passwords as dots), a new account created, and `jon_snow` refused as taken. Taken signed out, before the script logs in |
+| `uc02_login_form`, `uc02_login_wrong_password`, `uc02_login_home` | UC-2: the Log in form filled in for `arya_stark` (the real password, shown only as dots, not submitted), a wrong password refused with "Wrong username or password.", and Home with "Welcome, Arya Stark!" right after the script's own login. The first two are taken signed out |
 | `uc13_path_found`, `uc13_no_path`, `uc13_same_user`, `uc13_reverse` | UC-13: Tyene Sand to Hodor (4), Emily Bennett to Bryan Gomez (none), Jon Snow to himself, Tyrion Lannister to Allison Hill and back |
 | `network_default`, `network_scenes_on`, `network_empty` | Network graph for Jon Snow, with shared scenes on, and Tyene Sand at season 1 |
 | `uc07_following`, `uc07_followers` | UC-7: Arya's two lists (Followers cropped to the first 6 cards) |
@@ -132,7 +133,7 @@ uvx --with playwright python report/screenshots.py --user arya_stark --password 
 
 - Start the app first, with Neo4j loaded: `uv run python -m streamlit run app/Home.py --client.toolbarMode viewer`. The flag hides the Deploy button so it doesn't end up in the shots.
 - Both commands run through Python, so they work the same on Mac and Windows (see the README for why).
-- Log in with `--user <username> --password <password>`: any loaded user, like `arya_stark`, with `DEMO_PASSWORD` from `.env`.
+- Log in with `--user <username> --password <password>`: any loaded user, like `arya_stark`, with `DEMO_PASSWORD` from `.env`. The default run needs the password even for the signed-out shots, because `uc02_login_form` types it into the login form.
 - Each shot belongs to one logged-in user, and a run only takes that user's shots. `uc09_no_suggestions` needs someone who follows nobody, so run again with `--user will`. `--user` sets who the shots are for.
 - `--only uc05_follow_self,uc12_popular` retakes just those shots.
 - **The run writes to the database.** `uc05_follow_success` makes Arya follow Beric Dondarrion and `uc06_unfollow` removes that follow, and `uc04_edit_profile` restores Arya's bio after its shot, so those end where they started. `uc01_signup_success` does create an account; it is named `new_` plus the date and time so reruns never clash (`--new-user NAME` picks the name). `load_db.py --reset` keeps sign-ups, so remove old ones in Neo4j Browser if you want: `MATCH (u:User) WHERE u.username STARTS WITH 'new_' DETACH DELETE u`. If a run stops between the two, unfollow Beric on the Following page before running again (`uc09_suggestions` stops the run if Beric isn't suggested).
