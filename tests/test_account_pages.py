@@ -137,3 +137,93 @@ def test_taken_username_in_other_case_is_still_taken(fake):
 def test_bad_username_message_matches_what_is_allowed(fake):
     at = submit(signup_page(), signup_username="sam-tarly")
     assert [e.value for e in at.error] == ["Username can only use letters, numbers and underscores."]
+
+
+# ---- My Profile: UC-3 view, UC-4 edit ----
+
+@pytest.fixture
+def profiles(monkeypatch, fake):
+    """fake plus get_user / update_profile. get_user leaves out the hash, like the real one."""
+    updates = []
+
+    def get_user(u):
+        user = fake.users.get(u)
+        return {k: v for k, v in user.items() if k != "passwordHash"} if user else None
+
+    def update_profile(username, name, email, bio):
+        updates.append((username, name, email, bio))
+        if username not in fake.users:
+            return False
+        fake.users[username].update(name=name, email=email, bio=bio)
+        return True
+
+    monkeypatch.setattr(db, "get_user", get_user)
+    monkeypatch.setattr(db, "update_profile", update_profile)
+    fake.updates = updates
+    return fake
+
+
+def profile_page(me="jon_snow"):
+    at = AppTest.from_file(HOME, default_timeout=10)
+    at.session_state["username"] = me
+    at.run()
+    at.switch_page("pages/profile.py").run()
+    assert not at.exception, at.exception
+    return at
+
+
+def save(at, **fields):
+    """Change the edit form's fields ({label: value}) and press Save changes."""
+    for label, value in fields.items():
+        box = next(w for w in [*at.text_input, *at.text_area] if w.label == label)
+        box.input(value)
+    at.button[0].click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def shown(at):
+    return [t.value for t in at.text]
+
+
+def test_profile_shows_my_details(profiles):
+    at = profile_page()
+    assert at.title[0].value == "My Profile"
+    assert shown(at)[:3] == ["Jon Snow", "@jon_snow", "jon@wall.example"]
+    assert {m.label: m.value for m in at.metric} == {"Followers": "3", "Following": "2"}
+
+
+def test_profile_never_shows_the_password_hash(profiles):
+    at = profile_page()
+    everything = " ".join(shown(at) + [m.value for m in at.markdown] + [w.value for w in at.text_input])
+    assert "$2b$" not in everything
+
+
+def test_empty_bio_says_so(profiles):
+    assert "No bio provided." in shown(profile_page())
+
+
+def test_edit_form_starts_with_my_details_and_a_locked_username(profiles):
+    at = profile_page()
+    boxes = {w.label: w for w in [*at.text_input, *at.text_area]}
+    assert boxes["Full name"].value == "Jon Snow" and boxes["Email"].value == "jon@wall.example"
+    assert boxes["Username"].value == "jon_snow" and boxes["Username"].disabled
+
+
+def test_saving_updates_the_profile(profiles):
+    at = save(profile_page(), **{"Full name": " Aegon Targaryen ", "Bio (optional)": " King in the North "})
+    assert profiles.updates == [("jon_snow", "Aegon Targaryen", "jon@wall.example", "King in the North")]
+    assert [s.value for s in at.success] == ["Profile updated successfully!"]
+    assert shown(at)[0] == "Aegon Targaryen" and "King in the North" in shown(at)
+
+
+def test_bad_email_is_an_error_and_saves_nothing(profiles):
+    at = save(profile_page(), Email="jon-at-the-wall")
+    assert [e.value for e in at.error] == ["Please enter a valid email address."]
+    assert profiles.updates == []
+
+
+def test_blank_name_is_an_error(profiles):
+    at = save(profile_page(), **{"Full name": "   "})
+    assert [e.value for e in at.error] == ["Name and email are required."]
+    assert profiles.updates == []
