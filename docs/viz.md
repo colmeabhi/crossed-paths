@@ -102,7 +102,7 @@ uv run python report/make_figures.py
 | `path_3_hops` | UC-13 example: Jesse Perez, a synthetic user, reaches Olenna Tyrell in 3 hops. |
 | `path_4_hops` | UC-13 example at the 4-hop limit: Tyene Sand reaches Hodor through Jaime Lannister, Jon Snow and Bran Stark. |
 
-Some pairs have more than one shortest chain of the same length (Hot Pie can also reach Jon Snow via Arya Stark), so the app can show a different chain with the same number of degrees.
+Some pairs have more than one shortest chain of the same length (Hot Pie can also reach Jon Snow via Arya Stark), so the app can show a different chain with the same number of degrees. Which one it shows depends on the order Neo4j stored the follows in, so it can change after `load_db.py --reset`.
 
 ## Report screenshots
 
@@ -137,6 +137,7 @@ uvx --with playwright python report/screenshots.py --user arya_stark --password 
 - `--only uc05_follow_self,uc12_popular` retakes just those shots.
 - **The run writes to the database.** `uc05_follow_success` makes Arya follow Beric Dondarrion and `uc06_unfollow` removes that follow, and `uc04_edit_profile` restores Arya's bio after its shot, so those end where they started. `uc01_signup_success` does create an account; it is named `new_` plus the date and time so reruns never clash (`--new-user NAME` picks the name). `load_db.py --reset` keeps sign-ups, so remove old ones in Neo4j Browser if you want: `MATCH (u:User) WHERE u.username STARTS WITH 'new_' DETACH DELETE u`. If a run stops between the two, unfollow Beric on the Following page before running again (`uc09_suggestions` stops the run if Beric isn't suggested).
 - The script picks people by exact username and clicks the button on the card that shows that `@username`. Some shots also check for a message (like "You can't follow yourself."). If a step can't find its control, picks the wrong person or the message is missing, it stops and names the screenshot rather than saving a wrong one.
+- The UC-13 path shots don't check the names in the middle of the chain: Tyene Sand has 16 equally short chains to Hodor, and Neo4j can return any of them after `load_db.py --reset`. They check that the chain starts and ends with the right people and has the right number of hops, and that the Degrees of separation number matches (`expect_re` steps).
 - Long lists are cropped to a few whole cards (the `cards` setting in `SHOTS`) so each image fits on a report page.
 - No shot opens the login page, and on Sign up the password boxes only show dots: nothing presses the eye button that reveals them (a test checks this).
 - Playwright runs through `uvx`, so it isn't a project dependency. `--chromium PATH` uses a Chromium you already have instead of the one Playwright downloads.

@@ -1,13 +1,14 @@
 """report/screenshots.py: the scenario table and login detection (no browser needed)."""
 
 import os
+import re
 
 import screenshots
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
 STEP_KINDS = {"pick", "click", "toggle", "slider", "type", "follow", "unfollow", "tab", "page", "find_page",
-              "expect", "fill", "choose", "remember", "restore"}
+              "expect", "expect_re", "fill", "choose", "remember", "restore"}
 
 
 def _steps(kind):
@@ -170,7 +171,7 @@ def test_every_shot_checks_what_it_shows():
     # a shot with no expect step could save an error banner without anyone noticing
     for shot in screenshots.SHOTS:
         if shot["page"] in ("Degrees of separation", "Mutual connections") or shot["name"] == "network_empty":
-            assert any(s[0] == "expect" for s in shot["steps"]), shot["name"]
+            assert any(s[0] in ("expect", "expect_re") for s in shot["steps"]), shot["name"]
 
 
 def test_all_users_you_finds_its_page():
@@ -205,3 +206,59 @@ def test_option_pattern_matches_only_exact_username():
 def test_login_hint_says_how_to_log_in():
     assert "--user and --password" in screenshots.LOGIN_HINT
     assert "DEMO_PASSWORD" in screenshots.LOGIN_HINT
+
+
+def test_expect_re_patterns_compile():
+    for _, step in _steps("expect_re"):
+        re.compile(step[1])
+
+
+# What the Degrees of separation page shows for Tyene Sand -> Hodor (inner text of the main area)
+PATH_PAGE = ("Degrees of separation\nThe shortest chain of follows from one person to another, up to 4 hops.\n"
+             "From\nTyene Sand (@tyene_sand)\nTo\nHodor (@hodor)\nFind path\n"
+             "Tyene Sand → Hodor\nDegrees of separation\n4\n"
+             "{chain}\nCheck the reverse direction")
+
+
+def test_path_shot_accepts_any_shortest_chain():
+    # 16 chains tie at 4 hops; Neo4j can return any of them after a fresh load
+    shot = next(s for s in screenshots.SHOTS if s["name"] == "uc13_path_found")
+    checks = [s for s in shot["steps"] if s[0] in ("expect", "expect_re")]
+    for chain in ("Tyene Sand → Jaime Lannister → Jon Snow → Bran Stark → Hodor",
+                  "Tyene Sand → Jaime Lannister → Arya Stark → Bran Stark → Hodor",
+                  "Tyene Sand → Bronn → Daenerys Targaryen → Bran Stark → Hodor"):
+        page = PATH_PAGE.format(chain=chain)
+        assert all(screenshots.page_shows(step, page) for step in checks), chain
+
+
+def test_path_shot_rejects_wrong_length_or_ends():
+    shot = next(s for s in screenshots.SHOTS if s["name"] == "uc13_path_found")
+    checks = [s for s in shot["steps"] if s[0] in ("expect", "expect_re")]
+    for chain in ("Tyene Sand → Jaime Lannister → Bran Stark → Hodor",                  # 3 hops
+                  "Tyene Sand → Jaime Lannister → Jon Snow → Bran Stark → Hodor → Bran Stark",
+                  "Hodor → Jaime Lannister → Jon Snow → Bran Stark → Tyene Sand"):
+        assert not all(screenshots.page_shows(step, PATH_PAGE.format(chain=chain)) for step in checks), chain
+    # the heading "Tyene Sand → Hodor" alone is not a chain, and the title's caption is not the metric
+    no_result = "Degrees of separation\nThe shortest chain of follows, up to 4 hops.\nTyene Sand → Hodor"
+    assert not any(screenshots.page_shows(step, no_result) for step in checks)
+
+
+def test_path_shots_check_ends_and_degrees_not_middle_names():
+    shots = {s["name"]: s for s in screenshots.SHOTS}
+    for name, first, last, hops in (("uc13_path_found", "Tyene Sand", "Hodor", 4),
+                                    ("uc13_reverse", "Allison Hill", "Tyrion Lannister", 2)):
+        steps = shots[name]["steps"]
+        assert ("expect_re", screenshots.chain_pattern(first, last, hops)) in steps, name
+        assert ("expect_re", screenshots.degrees_pattern(hops)) in steps, name
+        assert not any(s[0] == "expect" and "→" in s[1] for s in steps), name
+
+
+def test_degrees_pattern_matches_only_that_number():
+    assert screenshots.page_shows(("expect_re", screenshots.degrees_pattern(4)), "Degrees of separation\n4\n")
+    assert not screenshots.page_shows(("expect_re", screenshots.degrees_pattern(4)), "Degrees of separation\n3\n")
+    assert not screenshots.page_shows(("expect_re", screenshots.degrees_pattern(4)), "Degrees of separation\n40")
+
+
+def test_page_shows_plain_expect_is_substring():
+    assert screenshots.page_shows(("expect", "You now follow"), "x\nYou now follow Beric Dondarrion.")
+    assert not screenshots.page_shows(("expect", "You now follow"), "You unfollowed Beric Dondarrion.")
