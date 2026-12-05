@@ -27,12 +27,12 @@ For running the project, see the [root README](../README.md).
 | Nodes | 1,053 (1,027 users + 26 locations); course minimum 1,000 |
 | Relationships | 11,535 across 5 types; course minimum 5,000 · `CO_PRESENT`, `WAS_AT`, `MENTIONED`, `FOLLOWS`, `FAMILY` |
 | Stack | Python · Neo4j 5 · Streamlit · uv · Docker / AuraDB |
-| Tests | 180 (15 on pipeline output, 28 on the live database grouped by use case, 137 on visualizations, pages and report figures) |
+| Tests | 236 (15 on pipeline output, 28 on the live database grouped by use case, 51 on accounts and login, 142 on the other pages, visualizations and report scripts) |
 
 ## Who owns what
 
 | Area | Files |
 |---|---|
 | Data pipeline + graph back end | `pipeline/`, `app/db.py`, `tests/` |
-| Auth (bcrypt, sessions, register/login pages) | auth code calling `app/db.py` account functions |
-| UI pages + network visualization | `app/Home.py`, `app/pages/` (planned) |
+| Auth (bcrypt, sessions, sign-up / login / profile pages) | `app/auth.py`, `app/pages/login.py`, `signup.py`, `profile.py` |
+| UI pages + network visualization | `app/Home.py`, the other `app/pages/`, `app/viz.py`, `app/user_card.py` |

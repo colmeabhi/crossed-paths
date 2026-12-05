@@ -15,7 +15,7 @@ flowchart LR
     L --> N[("Neo4j")]
     subgraph Live["Live: every click"]
         UI["Streamlit pages"] --> DB["app/db.py"]
-        AU["Auth (bcrypt + session)"] --> DB
+        AU["app/auth.py<br/>(bcrypt + session)"] --> DB
     end
     DB -->|"Cypher over Bolt :7687"| N
 ```
@@ -31,14 +31,23 @@ flowchart LR
 ```
 crossed-paths/
 ├── app/
-│   └── db.py                 # every Cypher query; one function per use case
+│   ├── Home.py               # entry point: the menu, which depends on being logged in
+│   ├── auth.py               # bcrypt hashing, the login check, sign-up/profile checks, require_login
+│   ├── db.py                 # every Cypher query; one function per use case
+│   ├── pages/                # one file per menu page (login, signup, profile, search, network, …)
+│   ├── user_card.py          # the person card every list uses
+│   ├── user_picker.py        # the type-to-search user picker
+│   └── viz.py                # network graph, path and mutuals drawings
 ├── pipeline/
 │   ├── got_pipeline.py       # raw JSON → data/csv/*.csv
 │   ├── synthetic.py          # generated users + follows (to reach 1,000+ nodes)
 │   └── load_db.py            # data/csv/*.csv → Neo4j (re-runnable)
 ├── tests/
 │   ├── test_pipeline.py      # checks on the CSV output (no DB needed)
-│   └── test_db.py            # checks on db.py against a live Neo4j
+│   ├── test_db.py            # checks on db.py against a live Neo4j
+│   ├── test_auth.py          # auth.py: hashing, login check, sign-up/profile rules (no DB)
+│   ├── test_account_pages.py # Sign up and My Profile pages with a fake db
+│   └── test_*_pages.py, …    # the other pages, viz and report scripts
 ├── scripts/fetch_data.sh     # downloads the raw dataset into data/raw/
 ├── data/
 │   ├── csv/                  # pipeline output (committed)
