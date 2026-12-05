@@ -1,10 +1,15 @@
-"""app/auth.py: password hashing and the login check (no Neo4j needed)."""
+"""app/auth.py: password hashing, the login check and the login guard (no Neo4j needed)."""
+
+import os
 
 import bcrypt
 import pytest
+from streamlit.testing.v1 import AppTest
 
 import auth
 import db
+
+PAGES = os.path.join(os.path.dirname(__file__), "..", "app", "pages")
 
 
 @pytest.fixture
@@ -51,3 +56,12 @@ def test_non_ascii_password_round_trips(stored):
     stored["daenerys"] = auth.hash_password("Dracarys 🐉 ñ")
     assert auth.authenticate("daenerys", "Dracarys 🐉 ñ") is True
     assert auth.authenticate("daenerys", "Dracarys") is False
+
+
+@pytest.mark.parametrize("page", ["home.py", "profile.py"])
+def test_logged_out_page_stops_instead_of_rerunning_forever(page):
+    # these pages use auth.require_login; it used to call st.rerun(), which looped until a timeout
+    at = AppTest.from_file(os.path.join(PAGES, page), default_timeout=10)
+    at.run()
+    assert not at.exception, at.exception
+    assert [w.value for w in at.warning] == ["Log in first."]

@@ -11,6 +11,7 @@ import streamlit as st
 
 import db
 import viz
+from auth import require_login   # noqa: F401  (pages call user_card.require_login)
 from icons import FOLLOW, UNFOLLOW
 
 MESSAGE = "user_card_message"     # (card key, kind, text) from the last button click
@@ -115,12 +116,3 @@ def card(user, me, key, note=None, action="follow", message_at_top=False):
                 st.button("Unfollow", key=f"{key}_unfollow", icon=UNFOLLOW, width="stretch",
                           on_click=_do_unfollow, args=(me, user))
         _show_message(key)
-
-
-def require_login():
-    """The logged-in username, or stop the page with a message when nobody is logged in."""
-    me = st.session_state.get("username")
-    if not me:
-        st.warning("Log in first.")
-        st.stop()
-    return me

@@ -28,11 +28,16 @@ def authenticate(username, password):
 
 
 def require_login():
-    """Return the logged-in username or return to login."""
+    """The logged-in username, or stop the page with a message when nobody is logged in.
+
+    Home.py only shows the logged-in pages after a login, so this is a safety net for a page that
+    runs some other way. It stops instead of calling st.rerun(): rerunning a page with nobody
+    logged in would just reach this line again, forever.
+    """
     username = st.session_state.get("username")
 
     if not username:
-        # Home.py will rerun with unauthenticated navigation.
-        st.rerun()
+        st.warning("Log in first.")
+        st.stop()
 
     return username
